@@ -193,7 +193,7 @@ grant select, insert, update, delete on public.training_venues, public.training_
 
 create policy training_venues_read_scope on public.training_venues
 for select using (
-  public.is_club_admin(club_id)
+  private.is_club_admin(club_id)
   or exists (
     select 1 from public.team_seasons ts
     join public.teams t on t.id = ts.team_id
@@ -201,8 +201,8 @@ for select using (
   )
 );
 create policy training_venues_admin_manage on public.training_venues
-for all using (public.is_club_admin(club_id))
-with check (public.is_club_admin(club_id));
+for all using (private.is_club_admin(club_id))
+with check (private.is_club_admin(club_id));
 
 create policy training_macrocycles_scope on public.training_macrocycles
 for all using (private.can_access_team_season(team_season_id))
