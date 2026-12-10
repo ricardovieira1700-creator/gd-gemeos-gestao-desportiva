@@ -50,7 +50,44 @@ type Registration = {
   active: boolean;
   injured: boolean;
   availability: AvailabilitySummary | null;
-  athlete: { full_name: string } | null;
+  athlete: { id?: string; full_name: string } | null;
+};
+
+type AthleteProfileRecord = {
+  id: string;
+  full_name: string;
+  date_of_birth: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_phone: string | null;
+};
+type AthleteDocument = {
+  id: string;
+  registration_id: string;
+  file_path: string;
+  file_name: string;
+  mime_type: string;
+  file_size_bytes: number;
+  created_at: string;
+};
+type AthleteDevelopmentRecord = {
+  id: string;
+  registration_id: string;
+  entry_date: string;
+  focus: "technical" | "tactical" | "physical" | "attitude" | "goal";
+  observation: string;
+  created_by: string;
+  created_at: string;
+};
+type AthleteProgress = {
+  present: number;
+  attendanceMarked: number;
+  callups: number;
+  goals: number;
+  assists: number;
+  yellowCards: number;
+  redCards: number;
+  technicalAverage: number | null;
+  tacticalAverage: number | null;
 };
 
 type AvailabilitySummary = {
@@ -60,7 +97,7 @@ type AvailabilitySummary = {
 };
 
 type RegistrationJoin = Omit<Registration, "athlete"> & {
-  athlete: { full_name: string } | { full_name: string }[] | null;
+  athlete: { id?: string; full_name: string } | { id?: string; full_name: string }[] | null;
   availability: AvailabilitySummary | AvailabilitySummary[] | null;
 };
 
@@ -426,7 +463,7 @@ function ClubApp({
       const [rosterResult, trainingResult, matchResult] = await Promise.all([
         client
           .from("registrations")
-          .select("id, shirt_number, position, active, injured, athlete:athletes(full_name), availability:athlete_availability(status, coach_restriction, valid_until)")
+          .select("id, shirt_number, position, active, injured, athlete:athletes(id, full_name), availability:athlete_availability(status, coach_restriction, valid_until)")
           .eq("team_season_id", teamSeason.id)
           .eq("active", true)
           .order("shirt_number", { ascending: true, nullsFirst: false }),
@@ -562,6 +599,7 @@ function ClubApp({
               {tab === "plantel" && (
                 <RosterView
                   client={client}
+                  profileId={profile.id}
                   teamSeason={teamSeason}
                   registrations={registrations}
                   onCreated={refresh}
@@ -885,12 +923,14 @@ function UpcomingItem({ type, title, date, place }: { type: string; title: strin
 
 function RosterView({
   client,
+  profileId,
   teamSeason,
   registrations,
   onCreated,
   setNotice,
 }: {
   client: SupabaseClient<any>;
+  profileId: string;
   teamSeason: TeamSeason;
   registrations: Registration[];
   onCreated: () => void;
@@ -906,8 +946,82 @@ function RosterView({
   const [editName, setEditName] = useState("");
   const [editNumber, setEditNumber] = useState("");
   const [editPosition, setEditPosition] = useState("");
+  const [editDateOfBirth, setEditDateOfBirth] = useState("");
+  const [editEmergencyContactName, setEditEmergencyContactName] = useState("");
+  const [editEmergencyContactPhone, setEditEmergencyContactPhone] = useState("");
   const [busyEdit, setBusyEdit] = useState(false);
   const [busyRemove, setBusyRemove] = useState(false);
+  const [profileTab, setProfileTab] = useState<"profile" | "documents" | "evolution">("profile");
+  const [athleteProfile, setAthleteProfile] = useState<AthleteProfileRecord | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [documents, setDocuments] = useState<AthleteDocument[]>([]);
+  const [developmentRecords, setDevelopmentRecords] = useState<AthleteDevelopmentRecord[]>([]);
+  const [progress, setProgress] = useState<AthleteProgress>({ present: 0, attendanceMarked: 0, callups: 0, goals: 0, assists: 0, yellowCards: 0, redCards: 0, technicalAverage: null, tacticalAverage: null });
+  const [documentBusy, setDocumentBusy] = useState(false);
+  const [developmentBusy, setDevelopmentBusy] = useState(false);
+  const [developmentFocus, setDevelopmentFocus] = useState<AthleteDevelopmentRecord["focus"]>("technical");
+  const [developmentObservation, setDevelopmentObservation] = useState("");
+  const [developmentDate, setDevelopmentDate] = useState(dateInputValue());
+
+  useEffect(() => {
+    let active = true;
+    const selectedRegistration = selected;
+    const athleteId = selectedRegistration?.athlete?.id;
+    if (!selectedRegistration || !athleteId) {
+      setAthleteProfile(null);
+      setDocuments([]);
+      setDevelopmentRecords([]);
+      setProgress({ present: 0, attendanceMarked: 0, callups: 0, goals: 0, assists: 0, yellowCards: 0, redCards: 0, technicalAverage: null, tacticalAverage: null });
+      setProfileLoading(false);
+      return () => { active = false; };
+    }
+    const registrationId = selectedRegistration.id;
+
+    async function loadAthleteProfile() {
+      setProfileLoading(true);
+      setProfileError("");
+      const [profileResult, documentsResult, developmentResult, attendanceResult, squadResult, eventsResult, reviewsResult] = await Promise.all([
+        client.from("athletes").select("id, full_name, date_of_birth, emergency_contact_name, emergency_contact_phone").eq("id", athleteId).maybeSingle(),
+        client.from("athlete_documents").select("id, registration_id, file_path, file_name, mime_type, file_size_bytes, created_at").eq("registration_id", registrationId).order("created_at", { ascending: false }),
+        client.from("athlete_development_records").select("id, registration_id, entry_date, focus, observation, created_by, created_at").eq("registration_id", registrationId).order("entry_date", { ascending: false }),
+        client.from("attendance").select("status").eq("registration_id", registrationId),
+        client.from("match_squad").select("match_id").eq("registration_id", registrationId),
+        client.from("match_events").select("event_type").eq("athlete_registration_id", registrationId).in("event_type", ["goal", "assist", "yellow_card", "red_card"]),
+        client.from("athlete_match_reviews").select("technical_rating, tactical_rating").eq("registration_id", registrationId),
+      ]);
+      if (!active) return;
+      if (profileResult.error || !profileResult.data) setProfileError("Não foi possível carregar a ficha pessoal do atleta.");
+      else setAthleteProfile(profileResult.data as AthleteProfileRecord);
+      if (documentsResult.error || developmentResult.error || attendanceResult.error || squadResult.error || eventsResult.error || reviewsResult.error) {
+        setProfileError("Algumas partes do perfil não carregaram. Atualiza a página e tenta novamente.");
+      }
+      setDocuments((documentsResult.data ?? []) as AthleteDocument[]);
+      setDevelopmentRecords((developmentResult.data ?? []) as AthleteDevelopmentRecord[]);
+      const attendanceRows = attendanceResult.data ?? [];
+      const markedAttendance = attendanceRows.filter((item: { status: string }) => item.status !== "pending");
+      const events = (eventsResult.data ?? []) as { event_type: string }[];
+      const reviews = (reviewsResult.data ?? []) as { technical_rating: number | null; tactical_rating: number | null }[];
+      const average = (values: (number | null)[]) => {
+        const valid = values.filter((value): value is number => value !== null && Number.isFinite(Number(value))).map(Number);
+        return valid.length ? Math.round(valid.reduce((sum, value) => sum + value, 0) / valid.length * 10) / 10 : null;
+      };
+      setProgress({
+        present: markedAttendance.filter((item: { status: string }) => item.status === "present").length,
+        attendanceMarked: markedAttendance.length,
+        callups: squadResult.data?.length ?? 0,
+        goals: events.filter((item) => item.event_type === "goal").length,
+        assists: events.filter((item) => item.event_type === "assist").length,
+        yellowCards: events.filter((item) => item.event_type === "yellow_card").length,
+        redCards: events.filter((item) => item.event_type === "red_card").length,
+        technicalAverage: average(reviews.map((item) => item.technical_rating)),
+        tacticalAverage: average(reviews.map((item) => item.tactical_rating)),
+      });
+      setProfileLoading(false);
+    }
+    void loadAthleteProfile();
+    return () => { active = false; };
+  }, [client, selected?.id, selected?.athlete?.id]);
 
   async function createAthlete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -937,6 +1051,9 @@ function RosterView({
     setEditName(selected.athlete?.full_name ?? "");
     setEditNumber(selected.shirt_number?.toString() ?? "");
     setEditPosition(selected.position ?? "");
+    setEditDateOfBirth(athleteProfile?.date_of_birth ?? "");
+    setEditEmergencyContactName(athleteProfile?.emergency_contact_name ?? "");
+    setEditEmergencyContactPhone(athleteProfile?.emergency_contact_phone ?? "");
     setEditing(true);
   }
 
@@ -949,12 +1066,15 @@ function RosterView({
     setBusyEdit(true);
     setNotice("");
     const shirtNumber = editNumber ? Number(editNumber) : null;
-    const { error } = await client.rpc("update_athlete_registration", {
+    const { error } = await client.rpc("update_athlete_profile", {
       p_registration_id: selected.id,
       p_full_name: fullName,
       p_shirt_number: shirtNumber,
       p_position: editPosition.trim() || null,
       p_injured: selected.injured ?? false,
+      p_date_of_birth: editDateOfBirth || null,
+      p_emergency_contact_name: editEmergencyContactName.trim() || null,
+      p_emergency_contact_phone: editEmergencyContactPhone.trim() || null,
     });
     setBusyEdit(false);
     if (error) {
@@ -966,11 +1086,97 @@ function RosterView({
       ...selected,
       shirt_number: shirtNumber,
       position: editPosition.trim() || null,
-      athlete: { full_name: fullName },
+      athlete: { id: selected.athlete?.id, full_name: fullName },
     });
+    setAthleteProfile((current) => current ? {
+      ...current,
+      full_name: fullName,
+      date_of_birth: editDateOfBirth || null,
+      emergency_contact_name: editEmergencyContactName.trim() || null,
+      emergency_contact_phone: editEmergencyContactPhone.trim() || null,
+    } : current);
     setEditing(false);
-    setNotice("Ficha do atleta atualizada.");
+    setNotice("Perfil do atleta atualizado.");
     onCreated();
+  }
+
+  async function uploadAthleteDocument(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    const form = event.currentTarget;
+    const fileInput = form.elements.namedItem("athlete-document") as HTMLInputElement | null;
+    const file = fileInput?.files?.[0];
+    if (!file) { setNotice("Escolhe primeiro um documento para carregar."); return; }
+    const mimeType = athleteDocumentMime(file);
+    if (!mimeType) { setNotice("Formato não suportado. Usa PDF, Word, JPG, PNG ou WEBP."); return; }
+    if (file.size > 10 * 1024 * 1024) { setNotice("O ficheiro excede o limite de 10 MB."); return; }
+
+    setDocumentBusy(true);
+    try {
+      const filePath = `${selected.id}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
+      const { error: uploadError } = await client.storage.from("athlete-documents").upload(filePath, file, { contentType: mimeType, upsert: false });
+      if (uploadError) throw uploadError;
+      const document: AthleteDocument = {
+        id: crypto.randomUUID(), registration_id: selected.id, file_path: filePath, file_name: file.name,
+        mime_type: mimeType, file_size_bytes: file.size, created_at: new Date().toISOString(),
+      };
+      const { error: metadataError } = await client.from("athlete_documents").insert({
+        ...document, uploaded_by: profileId,
+      });
+      if (metadataError) {
+        await client.storage.from("athlete-documents").remove([filePath]);
+        throw metadataError;
+      }
+      setDocuments((current) => [document, ...current]);
+      form.reset();
+      setNotice("Documento guardado no perfil do atleta.");
+    } catch (error) {
+      const message = error && typeof error === "object" && "message" in error ? String((error as { message: unknown }).message) : "erro inesperado";
+      setNotice(`Não foi possível guardar o documento: ${message}`);
+    } finally {
+      setDocumentBusy(false);
+    }
+  }
+
+  async function openAthleteDocument(document: AthleteDocument) {
+    const { data, error } = await client.storage.from("athlete-documents").createSignedUrl(document.file_path, 120);
+    if (error || !data?.signedUrl) { setNotice("Não foi possível abrir o documento. Confirma o acesso à equipa."); return; }
+    window.location.assign(data.signedUrl);
+  }
+
+  async function removeAthleteDocument(document: AthleteDocument) {
+    if (!window.confirm(`Apagar o documento “${document.file_name}” deste perfil?`)) return;
+    const { error: rowError } = await client.from("athlete_documents").delete().eq("id", document.id);
+    if (rowError) { setNotice("Não foi possível apagar o documento: " + rowError.message); return; }
+    const { error: fileError } = await client.storage.from("athlete-documents").remove([document.file_path]);
+    setDocuments((current) => current.filter((item) => item.id !== document.id));
+    setNotice(fileError ? "O documento saiu do perfil, mas o ficheiro ficou pendente de remoção." : "Documento removido do perfil.");
+  }
+
+  async function addDevelopmentRecord(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || !developmentObservation.trim()) return;
+    setDevelopmentBusy(true);
+    const record: AthleteDevelopmentRecord = {
+      id: crypto.randomUUID(), registration_id: selected.id, entry_date: developmentDate,
+      focus: developmentFocus, observation: developmentObservation.trim(), created_by: profileId,
+      created_at: new Date().toISOString(),
+    };
+    const { error } = await client.from("athlete_development_records").insert(record);
+    setDevelopmentBusy(false);
+    if (error) { setNotice("Não foi possível guardar a nota de evolução: " + error.message); return; }
+    setDevelopmentRecords((current) => [record, ...current].sort((a, b) => b.entry_date.localeCompare(a.entry_date)));
+    setDevelopmentObservation("");
+    setDevelopmentDate(dateInputValue());
+    setNotice("Nota de evolução adicionada ao perfil.");
+  }
+
+  async function removeDevelopmentRecord(record: AthleteDevelopmentRecord) {
+    if (!window.confirm("Apagar esta nota de evolução?")) return;
+    const { error } = await client.from("athlete_development_records").delete().eq("id", record.id);
+    if (error) { setNotice("Não foi possível apagar a nota: " + error.message); return; }
+    setDevelopmentRecords((current) => current.filter((item) => item.id !== record.id));
+    setNotice("Nota de evolução removida.");
   }
 
   function getAvailability(item: Registration) {
@@ -1018,14 +1224,14 @@ function RosterView({
             <label>Número<input type="number" min="1" max="99" inputMode="numeric" value={number} onChange={(event) => setNumber(event.target.value)} /></label>
             <label>Posição<input value={position} onChange={(event) => setPosition(event.target.value)} placeholder="Ex.: defesa" maxLength={50} /></label>
           </div>
-          <p className="privacy-hint">Registamos apenas dados de plantel nesta fase. Não introduzas informação médica, escolar ou psicológica.</p>
+          <p className="privacy-hint">Os perfis são internos à direção e aos treinadores. Os atletas não recebem contas de acesso.</p>
           <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar atleta"}</button>
         </form>
       )}
       {selected && !editing && (
         <article className="panel athlete-detail">
-          <button type="button" className="close-button" onClick={() => { setSelected(null); setEditing(false); }} aria-label="Fechar ficha">×</button>
-          <p className="eyebrow">Ficha de atleta</p>
+          <button type="button" className="close-button" onClick={() => { setSelected(null); setEditing(false); }} aria-label="Fechar perfil">×</button>
+          <p className="eyebrow">Perfil do atleta · {teamSeason.teams?.name ?? "Equipa"}</p>
           <h2>{selected.athlete?.full_name ?? "Atleta"}</h2>
           <div className="detail-chips">
             <span>#{selected.shirt_number ?? "—"}</span>
@@ -1033,8 +1239,67 @@ function RosterView({
             <span className={getAvailability(selected) !== "available" ? "injured-chip" : ""}>{getAvailabilityLabel(selected)}</span>
           </div>
           {selected.availability?.coach_restriction && <p className="privacy-hint">Instrução da equipa de saúde: {selected.availability.coach_restriction}{selected.availability.valid_until ? ` · até ${new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon" }).format(new Date(selected.availability.valid_until + "T12:00:00"))}` : ""}</p>}
+          <div className="segmented-control athlete-profile-tabs" role="tablist" aria-label="Secções do perfil do atleta">
+            <button type="button" role="tab" aria-selected={profileTab === "profile"} className={profileTab === "profile" ? "selected" : ""} onClick={() => setProfileTab("profile")}>Ficha</button>
+            <button type="button" role="tab" aria-selected={profileTab === "documents"} className={profileTab === "documents" ? "selected" : ""} onClick={() => setProfileTab("documents")}>Documentos <span>{documents.length}</span></button>
+            <button type="button" role="tab" aria-selected={profileTab === "evolution"} className={profileTab === "evolution" ? "selected" : ""} onClick={() => setProfileTab("evolution")}>Evolução</button>
+          </div>
+          {profileError && <p className="notice-banner" role="status">{profileError}</p>}
+          {profileLoading ? <div className="center-inline"><span className="loader" />A carregar o perfil…</div> : (
+            <>
+              {profileTab === "profile" && <div className="athlete-profile-grid">
+                <div><small>Data de nascimento</small><strong>{athleteProfile?.date_of_birth ? new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "Europe/Lisbon" }).format(new Date(athleteProfile.date_of_birth + "T12:00:00")) : "Sem registo"}</strong></div>
+                <div><small>Contacto de emergência</small><strong>{athleteProfile?.emergency_contact_name || "Sem registo"}</strong><span>{athleteProfile?.emergency_contact_phone || "Adiciona um telefone de contacto"}</span></div>
+                <div><small>Estado desportivo</small><strong>{getAvailabilityLabel(selected)}</strong><span>{selected.injured ? "Assinalado como lesionado" : "Estado operacional da equipa"}</span></div>
+                <div><small>Inscrição</small><strong>{selected.active ? "Ativa" : "Inativa"}</strong><span>{teamSeason.seasons?.name ?? "Época atual"}</span></div>
+              </div>}
+
+              {profileTab === "documents" && <div className="athlete-profile-section">
+                <form className="athlete-document-upload" onSubmit={(event) => void uploadAthleteDocument(event)}>
+                  <label>Adicionar ao arquivo do atleta<input type="file" name="athlete-document" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp" /></label>
+                  <button className="button button-primary button-small" disabled={documentBusy}>{documentBusy ? "A carregar…" : "＋ Guardar documento"}</button>
+                  <small>PDF, Word ou imagem · máximo 10 MB · ficheiros privados da equipa</small>
+                </form>
+                {documents.length === 0 ? <EmptyState title="Ainda sem documentos" detail="Guarda aqui inscrições, autorizações e documentos do atleta." /> : (
+                  <div className="athlete-document-list">{documents.map((document) => <article key={document.id}>
+                    <span className="athlete-document-icon">▤</span>
+                    <div><strong>{document.file_name}</strong><small>{formatFileSize(document.file_size_bytes)} · {new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium", timeZone: "Europe/Lisbon" }).format(new Date(document.created_at))}</small></div>
+                    <button type="button" className="button button-secondary button-small" onClick={() => void openAthleteDocument(document)}>Abrir</button>
+                    <button type="button" className="text-button danger-text" aria-label={`Apagar ${document.file_name}`} onClick={() => void removeAthleteDocument(document)}>Apagar</button>
+                  </article>)}</div>
+                )}
+              </div>}
+
+              {profileTab === "evolution" && <div className="athlete-profile-section">
+                <div className="athlete-progress-grid">
+                  <article><small>Assiduidade</small><strong>{progress.attendanceMarked ? `${Math.round(progress.present / progress.attendanceMarked * 100)}%` : "—"}</strong><span>{progress.present} presenças · {progress.attendanceMarked} registos</span></article>
+                  <article><small>Convocatórias</small><strong>{progress.callups}</strong><span>jogos registados</span></article>
+                  <article><small>Golos · assistências</small><strong>{progress.goals} · {progress.assists}</strong><span>na época selecionada</span></article>
+                  <article><small>Cartões amarelos · vermelhos</small><strong>{progress.yellowCards} · {progress.redCards}</strong><span>na época selecionada</span></article>
+                  <article><small>Avaliação técnica média</small><strong>{progress.technicalAverage === null ? "—" : `${progress.technicalAverage}/10`}</strong><span>registos pós-jogo</span></article>
+                  <article><small>Avaliação tática média</small><strong>{progress.tacticalAverage === null ? "—" : `${progress.tacticalAverage}/10`}</strong><span>registos pós-jogo</span></article>
+                </div>
+                <form className="athlete-development-form" onSubmit={(event) => void addDevelopmentRecord(event)}>
+                  <div className="panel-heading"><div><p className="eyebrow">Acompanhamento técnico</p><h3>Nova nota de evolução</h3></div></div>
+                  <div className="form-grid">
+                    <label>Data<input type="date" value={developmentDate} onChange={(event) => setDevelopmentDate(event.target.value)} required /></label>
+                    <label>Área<select value={developmentFocus} onChange={(event) => setDevelopmentFocus(event.target.value as AthleteDevelopmentRecord["focus"])}><option value="technical">Técnica</option><option value="tactical">Tática</option><option value="physical">Física</option><option value="attitude">Atitude</option><option value="goal">Objetivo</option></select></label>
+                    <label className="field-wide">Observação<textarea value={developmentObservation} onChange={(event) => setDevelopmentObservation(event.target.value)} rows={3} maxLength={3000} placeholder="Evolução observada, ponto a trabalhar ou objetivo definido…" required /></label>
+                  </div>
+                  <button className="button button-primary button-small" disabled={developmentBusy}>{developmentBusy ? "A guardar…" : "＋ Guardar nota"}</button>
+                </form>
+                {developmentRecords.length === 0 ? <EmptyState title="Sem notas de evolução" detail="Regista objetivos e observações para acompanhar o progresso ao longo da época." /> : (
+                  <div className="athlete-development-list">{developmentRecords.map((record) => <article key={record.id}>
+                    <div className="athlete-development-date"><strong>{new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "short" }).format(new Date(record.entry_date + "T12:00:00"))}</strong><small>{new Intl.DateTimeFormat("pt-PT", { year: "numeric" }).format(new Date(record.entry_date + "T12:00:00"))}</small></div>
+                    <div><span className="eyebrow">{developmentFocusLabel(record.focus)}</span><p>{record.observation}</p></div>
+                    <button type="button" className="text-button danger-text" aria-label="Apagar nota de evolução" onClick={() => void removeDevelopmentRecord(record)}>Apagar</button>
+                  </article>)}</div>
+                )}
+              </div>}
+            </>
+          )}
           <div className="form-actions athlete-actions">
-            <button type="button" className="button button-secondary button-small" onClick={startEditing}>Editar atleta</button>
+            <button type="button" className="button button-secondary button-small" disabled={profileLoading || !athleteProfile} onClick={startEditing}>Editar perfil</button>
             <button type="button" className="button button-danger button-small" disabled={busyRemove} onClick={() => void removeAthlete()}>{busyRemove ? "A remover…" : "Remover do plantel"}</button>
           </div>
         </article>
@@ -1047,8 +1312,11 @@ function RosterView({
             <label className="field-wide">Nome completo<input value={editName} onChange={(event) => setEditName(event.target.value)} required maxLength={120} /></label>
             <label>Número<input type="number" min="1" max="99" inputMode="numeric" value={editNumber} onChange={(event) => setEditNumber(event.target.value)} /></label>
             <label>Posição<input value={editPosition} onChange={(event) => setEditPosition(event.target.value)} maxLength={50} /></label>
+            <label>Data de nascimento<input type="date" value={editDateOfBirth} onChange={(event) => setEditDateOfBirth(event.target.value)} /></label>
+            <label>Contacto de emergência<input value={editEmergencyContactName} onChange={(event) => setEditEmergencyContactName(event.target.value)} maxLength={120} placeholder="Nome do contacto" /></label>
+            <label className="field-wide">Telefone de emergência<input type="tel" value={editEmergencyContactPhone} onChange={(event) => setEditEmergencyContactPhone(event.target.value)} maxLength={40} placeholder="Telefone" /></label>
           </div>
-          <p className="privacy-hint">A disponibilidade é atualizada pela equipa de saúde na respetiva área profissional.</p>
+          <p className="privacy-hint">Informação interna do clube, visível apenas à direção e aos treinadores com acesso a esta equipa.</p>
           <div className="form-actions">
             <button className="button button-primary" disabled={busyEdit}>{busyEdit ? "A guardar…" : "Guardar alterações"}</button>
             <button type="button" className="button button-secondary" onClick={() => setEditing(false)}>Cancelar</button>
@@ -1062,7 +1330,7 @@ function RosterView({
         ) : (
           <div className="roster-list">
             {registrations.map((item) => (
-              <button className="roster-row" key={item.id} onClick={() => { setSelected(item); setEditing(false); }}>
+                <button className="roster-row" key={item.id} onClick={() => { setSelected(item); setEditing(false); setProfileTab("profile"); }}>
                 <span className="shirt-number">{item.shirt_number ?? "—"}</span>
                 <span className="roster-player"><strong>{item.athlete?.full_name ?? "Atleta"}</strong><small>{item.position || "Posição por definir"}</small></span>
                 <span className={getAvailability(item) !== "available" ? "roster-status injured" : "roster-status"}>{getAvailabilityLabel(item)}</span><span className="row-chevron">›</span>
@@ -1967,6 +2235,45 @@ function formatLongDate(date: Date) {
 
 function formatShortDate(value: string) {
   return new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "short", timeZone: "Europe/Lisbon" }).format(new Date(value)).replace(".", "");
+}
+
+function dateInputValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function safeFileName(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "documento";
+}
+
+function athleteDocumentMime(file: File) {
+  const allowed = new Set([
+    "application/pdf", "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "image/jpeg", "image/png", "image/webp",
+  ]);
+  if (allowed.has(file.type)) return file.type;
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  const byExtension: Record<string, string> = {
+    pdf: "application/pdf", doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+  };
+  return extension ? byExtension[extension] ?? "" : "";
+}
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function developmentFocusLabel(focus: AthleteDevelopmentRecord["focus"]) {
+  const labels: Record<AthleteDevelopmentRecord["focus"], string> = {
+    technical: "Técnica", tactical: "Tática", physical: "Física", attitude: "Atitude", goal: "Objetivo",
+  };
+  return labels[focus];
 }
 
 function formatWeekday(value: string) {

@@ -1278,3 +1278,50 @@ html { scroll-behavior: smooth; }
   .training-exercise-modal-actions .button { flex: 1; padding-inline: 8px; }
   .training-exercise-modal-actions .button-primary { min-width: 0; }
 }
+
+.athlete-profile-tabs { margin: 18px 0 16px; }
+.athlete-profile-tabs button { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.athlete-profile-tabs button span { display: inline-grid; min-width: 19px; height: 19px; place-items: center; padding: 0 5px; border: 1px solid #444; border-radius: 20px; color: #aaa; font-size: 9px; }
+.athlete-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.athlete-profile-grid > div, .athlete-progress-grid > article { display: grid; min-height: 78px; align-content: center; gap: 6px; padding: 13px 15px; border: 1px solid #2d2d2d; background: #141414; }
+.athlete-profile-grid small, .athlete-progress-grid small { color: #858585; font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.athlete-profile-grid strong, .athlete-progress-grid strong { color: #ededed; font-size: 12px; }
+.athlete-profile-grid span, .athlete-progress-grid span { color: #929292; font-size: 10px; line-height: 1.45; }
+.athlete-profile-section { display: grid; gap: 13px; }
+.athlete-document-upload { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding: 14px; border: 1px solid #2d2d2d; background: #141414; }
+.athlete-document-upload label { display: grid; gap: 7px; color: #bbb; font-size: 10px; font-weight: 700; }
+.athlete-document-upload input { width: 100%; min-height: 38px; color: #aaa; font-size: 10px; }
+.athlete-document-upload small { grid-column: 1 / -1; color: #858585; font-size: 9px; }
+.athlete-document-list, .athlete-development-list { display: grid; gap: 8px; }
+.athlete-document-list > article { display: grid; grid-template-columns: 35px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #2d2d2d; background: #111; }
+.athlete-document-icon { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid #3a3a3a; color: #ddd; background: #1a1a1a; }
+.athlete-document-list article > div { display: grid; min-width: 0; gap: 4px; }
+.athlete-document-list strong { overflow: hidden; color: #e6e6e6; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.athlete-document-list small { color: #878787; font-size: 9px; }
+.athlete-progress-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.athlete-progress-grid > article { min-height: 88px; }
+.athlete-development-form { padding: 16px; border: 1px solid #2d2d2d; background: #141414; }
+.athlete-development-form .panel-heading { margin-bottom: 12px; }
+.athlete-development-form .panel-heading h3 { margin: 0; color: #eee; font-size: 13px; }
+.athlete-development-form .form-grid { margin-bottom: 11px; }
+.athlete-development-form .form-grid label { color: #aaa; }
+.athlete-development-form .form-grid input, .athlete-development-form .form-grid select, .athlete-development-form .form-grid textarea { border-color: #363636; color: #eee; background: #0e0e0e; }
+.athlete-development-list > article { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 13px; border: 1px solid #2d2d2d; background: #111; }
+.athlete-development-date { display: grid; justify-items: center; gap: 2px; padding: 6px 3px; border: 1px solid #363636; background: #191919; }
+.athlete-development-date strong { color: #eee; font-size: 10px; }
+.athlete-development-date small { color: #898989; font-size: 8px; }
+.athlete-development-list .eyebrow { margin-bottom: 5px; font-size: 8px; }
+.athlete-development-list p { margin: 0; color: #c4c4c4; font-size: 10px; line-height: 1.6; white-space: pre-wrap; }
+
+@media (max-width: 700px) {
+  .athlete-profile-grid { grid-template-columns: 1fr; }
+  .athlete-progress-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .athlete-document-upload { grid-template-columns: 1fr; }
+  .athlete-document-upload small { grid-column: auto; }
+  .athlete-document-upload .button { width: 100%; }
+  .athlete-document-list > article { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 7px; }
+  .athlete-document-list .text-button { grid-column: 2 / -1; justify-self: end; }
+  .athlete-development-list > article { grid-template-columns: 42px minmax(0, 1fr); }
+  .athlete-development-list .text-button { grid-column: 2; justify-self: start; }
+  .athlete-profile-tabs button { min-width: 0; padding-inline: 8px; }
+}
