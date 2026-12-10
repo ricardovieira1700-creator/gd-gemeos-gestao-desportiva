@@ -99,7 +99,7 @@ function draftFromSession(session?: Session, exercises: Exercise[] = [], coach =
     final_description: session?.final_description ?? "",
     athlete_feedback: session?.athlete_feedback ?? "",
     post_training_notes: session?.post_training_notes ?? "",
-    exercises: exercises.length ? exercises : [emptyExercise()],
+    exercises,
   };
 }
 
@@ -121,6 +121,7 @@ export default function TrainingPlanningView({
   const [moduleError, setModuleError] = useState("");
   const [selectedMacroId, setSelectedMacroId] = useState("");
   const [editor, setEditor] = useState<SessionDraft | null>(null);
+  const [exerciseDraft, setExerciseDraft] = useState<Exercise | null>(null);
   const [saving, setSaving] = useState(false);
   const [attendanceBusy, setAttendanceBusy] = useState("");
   const [search, setSearch] = useState("");
@@ -206,15 +207,18 @@ export default function TrainingPlanningView({
   const presentCount = attendance.filter((item) => item.status === "present").length;
 
   function startNewSession() {
+    closeExerciseComposer();
     setEditor(draftFromSession(undefined, [], profile.full_name));
     setSection("overview");
   }
   function editSession(session: Session) {
+    closeExerciseComposer();
     setEditor(draftFromSession(session, exercises[session.id] ?? [], profile.full_name));
     setSection("overview");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function duplicateSession(session: Session) {
+    closeExerciseComposer();
     const copy = draftFromSession(session, exercises[session.id] ?? [], profile.full_name);
     const nextWeek = new Date(session.starts_at);
     nextWeek.setDate(nextWeek.getDate() + 7);
@@ -226,6 +230,27 @@ export default function TrainingPlanningView({
     setEditor(copy);
     setSection("overview");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closeExerciseComposer() {
+    if (exerciseDraft?.diagram_url.startsWith("blob:")) URL.revokeObjectURL(exerciseDraft.diagram_url);
+    setExerciseDraft(null);
+  }
+
+  useEffect(() => {
+    if (!exerciseDraft) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") closeExerciseComposer();
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [exerciseDraft]);
+
+  function addExercise(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editor || !exerciseDraft || editor.exercises.length >= 4) return;
+    setEditor((current) => current ? { ...current, exercises: [...current.exercises, exerciseDraft] } : current);
+    setExerciseDraft(null);
   }
 
   async function saveSession(event: FormEvent<HTMLFormElement>) {
@@ -363,7 +388,7 @@ export default function TrainingPlanningView({
 
       <div className="training-tabs" role="tablist" aria-label="Secções do planeamento de treinos">
         {([ ["overview", "Sessões"], ["plan", "Plano da época"], ["archive", "Arquivo"] ] as const).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={section === id} className={section === id ? "selected" : ""} onClick={() => { setSection(id); if (id !== "overview") setEditor(null); }}>{label}</button>
+          <button key={id} role="tab" aria-selected={section === id} className={section === id ? "selected" : ""} onClick={() => { closeExerciseComposer(); setSection(id); if (id !== "overview") setEditor(null); }}>{label}</button>
         ))}
         <span className="training-tab-summary">{sessions.length} fichas guardadas</span>
       </div>
@@ -415,13 +440,13 @@ export default function TrainingPlanningView({
                 {venues.length > 0 && <ul className="training-venue-list">{venues.map((item) => <li key={item.id}><strong>{item.name}</strong><small>{[item.surface, item.dimensions].filter(Boolean).join(" · ")}</small></li>)}</ul>}
               </section>}
             </div>
-            {activeMacro && activeMicros.length > 0 && <section className="panel training-panel training-micro-list-panel"><div className="panel-heading"><div><p className="eyebrow">Preparação semanal</p><h2>Microciclos</h2></div><span className="count-pill">{activeMicros.length}</span></div><div className="training-micro-list">{activeMicros.map((item) => <article key={item.id}><span>MICRO {String(item.week_number).padStart(2, "0")}</span><div><strong>{item.title}</strong><small>{displayDate(item.starts_on)} — {displayDate(item.ends_on)}{item.opponent ? ` · Jogo vs. ${item.opponent}` : ""}</small></div><p>{item.focus || "Sem foco semanal indicado"}</p><button className="text-button" onClick={() => { setEditor({ ...draftFromSession(undefined, [], profile.full_name), microcycle_id: item.id, title: `Treino · ${item.title}` }); setSection("overview"); }}>＋ Criar sessão</button></article>)}</div></section>}
+            {activeMacro && activeMicros.length > 0 && <section className="panel training-panel training-micro-list-panel"><div className="panel-heading"><div><p className="eyebrow">Preparação semanal</p><h2>Microciclos</h2></div><span className="count-pill">{activeMicros.length}</span></div><div className="training-micro-list">{activeMicros.map((item) => <article key={item.id}><span>MICRO {String(item.week_number).padStart(2, "0")}</span><div><strong>{item.title}</strong><small>{displayDate(item.starts_on)} — {displayDate(item.ends_on)}{item.opponent ? ` · Jogo vs. ${item.opponent}` : ""}</small></div><p>{item.focus || "Sem foco semanal indicado"}</p><button className="text-button" onClick={() => { closeExerciseComposer(); setEditor({ ...draftFromSession(undefined, [], profile.full_name), microcycle_id: item.id, title: `Treino · ${item.title}` }); setSection("overview"); }}>＋ Criar sessão</button></article>)}</div></section>}
           </div>
         )}
 
         {section === "overview" && <>
           {editor && <form className="panel training-session-form" onSubmit={(event) => void saveSession(event)}>
-            <div className="panel-heading"><div><p className="eyebrow">{editor.id ? "Editar ficha" : "Nova unidade de treino"}</p><h2>{editor.title || "Ficha de treino"}</h2></div><button type="button" className="text-button" onClick={() => setEditor(null)}>Fechar</button></div>
+            <div className="panel-heading"><div><p className="eyebrow">{editor.id ? "Editar ficha" : "Nova unidade de treino"}</p><h2>{editor.title || "Ficha de treino"}</h2></div><button type="button" className="text-button" onClick={() => { closeExerciseComposer(); setEditor(null); }}>Fechar</button></div>
             <div className="training-form-section"><h3>Identificação da sessão</h3><div className="training-session-grid">
               <label>Título da ficha<input required value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} placeholder="Treino de circulação" /></label>
               <label>Data e hora<input required type="datetime-local" value={editor.starts_at} onChange={(event) => setEditor({ ...editor, starts_at: event.target.value })} /></label>
@@ -446,7 +471,8 @@ export default function TrainingPlanningView({
               <label className="training-wide">Descrição<textarea required value={editor.initial_description ?? ""} onChange={(event) => setEditor({ ...editor, initial_description: event.target.value })} /></label>
               <label className="training-wide">Regras / organização<textarea required value={editor.initial_rules ?? ""} onChange={(event) => setEditor({ ...editor, initial_rules: event.target.value })} /></label>
             </div></div>
-            <div className="training-form-section"><div className="training-exercise-heading"><div><h3>Parte fundamental · exercícios</h3><p className="muted">Adiciona entre um e quatro exercícios.</p></div><button type="button" className="button button-secondary button-small" disabled={editor.exercises.length >= 4} onClick={() => setEditor({ ...editor, exercises: [...editor.exercises, emptyExercise()] })}>＋ Exercício</button></div>
+            <div className="training-form-section"><div className="training-exercise-heading"><div><h3>Parte fundamental · exercícios</h3><p className="muted">Adiciona entre um e quatro exercícios.</p></div><button type="button" className="button button-primary button-small" disabled={editor.exercises.length >= 4} onClick={() => setExerciseDraft(emptyExercise())}>＋ Criar exercício</button></div>
+              {editor.exercises.length === 0 && <p className="training-empty-inline">Ainda não adicionaste exercícios. Usa “Criar exercício” para preencher os detalhes e anexar o esquema.</p>}
               {editor.exercises.map((exercise, index) => <ExerciseEditor key={index} exercise={exercise} index={index} onChange={(next) => setEditor({ ...editor, exercises: editor.exercises.map((item, current) => current === index ? next : item) })} onRemove={() => setEditor({ ...editor, exercises: editor.exercises.filter((_, current) => current !== index) })} canRemove={editor.exercises.length > 1} />)}
             </div>
             <div className="training-form-section"><h3>Parte final · retorno à calma</h3><div className="training-session-grid">
@@ -457,6 +483,16 @@ export default function TrainingPlanningView({
             <div className="training-form-section"><h3>Observações pós-treino</h3><label className="training-field-full">Cumprimento dos objetivos e incidências<textarea value={editor.post_training_notes ?? ""} onChange={(event) => setEditor({ ...editor, post_training_notes: event.target.value })} placeholder="Regista aspetos coletivos do treino; evita incluir dados clínicos detalhados neste campo." /></label><p className="privacy-hint">Para informação clínica individual, usa a área de saúde com acesso restrito.</p></div>
             <div className="training-save-row"><span>{editor.exercises.reduce((total, item) => total + (Number(item.duration_minutes) || 0), 0) + (Number(editor.initial_duration_minutes) || 0) + (Number(editor.final_duration_minutes) || 0)} min distribuídos pelas fases</span><button type="submit" className="button button-primary" disabled={saving || editor.exercises.length === 0}>{saving ? "A guardar…" : "Guardar ficha"}</button></div>
           </form>}
+
+          {editor && exerciseDraft && <div className="training-exercise-modal-backdrop">
+            <section className="training-exercise-modal" role="dialog" aria-modal="true" aria-labelledby="training-exercise-modal-title">
+              <div className="training-exercise-modal-heading"><div><p className="eyebrow">Exercício {editor.exercises.length + 1} de 4</p><h2 id="training-exercise-modal-title">Criar exercício</h2><p>Preenche a dinâmica, a organização e o esquema tático. Depois podes continuar a ficha de treino.</p></div><button type="button" className="text-button" aria-label="Fechar criação do exercício" onClick={closeExerciseComposer}>Fechar</button></div>
+              <form className="training-exercise-modal-form" onSubmit={addExercise}>
+                <ExerciseEditor exercise={exerciseDraft} index={editor.exercises.length} onChange={setExerciseDraft} onRemove={closeExerciseComposer} canRemove={false} />
+                <div className="training-exercise-modal-actions"><button type="button" className="button button-secondary" onClick={closeExerciseComposer}>Cancelar</button><button type="submit" className="button button-primary">Adicionar à ficha</button></div>
+              </form>
+            </section>
+          </div>}
 
           <section className="panel training-panel">
             <div className="panel-heading"><div><p className="eyebrow">Época {teamSeason.seasons?.name}</p><h2>Fichas de treino</h2></div><div className="training-quick-stats"><span><strong>{sessions.length}</strong> sessões</span><span><strong>{presentCount}</strong> presenças registadas</span></div></div>
