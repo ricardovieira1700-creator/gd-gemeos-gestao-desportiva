@@ -143,6 +143,7 @@ export default function TrainingPlanningView({
   const [selectedMacroId, setSelectedMacroId] = useState("");
   const [editor, setEditor] = useState<SessionDraft | null>(null);
   const [exerciseDraft, setExerciseDraft] = useState<Exercise | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [attendanceBusy, setAttendanceBusy] = useState("");
   const [search, setSearch] = useState("");
@@ -277,6 +278,7 @@ export default function TrainingPlanningView({
   function closeExerciseComposer() {
     if (exerciseDraft?.diagram_url.startsWith("blob:")) URL.revokeObjectURL(exerciseDraft.diagram_url);
     setExerciseDraft(null);
+    setLibraryOpen(false);
   }
 
   useEffect(() => {
@@ -308,6 +310,7 @@ export default function TrainingPlanningView({
       save_to_library: false,
     });
     setLibrarySearch("");
+    setLibraryOpen(false);
   }
 
   async function saveSession(event: FormEvent<HTMLFormElement>) {
@@ -571,7 +574,7 @@ export default function TrainingPlanningView({
               <label className="training-wide">Descrição<textarea required value={editor.initial_description ?? ""} onChange={(event) => setEditor({ ...editor, initial_description: event.target.value })} /></label>
               <label className="training-wide">Regras / organização<textarea required value={editor.initial_rules ?? ""} onChange={(event) => setEditor({ ...editor, initial_rules: event.target.value })} /></label>
             </div></div>
-            <div className="training-form-section"><div className="training-exercise-heading"><div><h3>Exercícios por fase</h3><p className="muted">Organiza aquecimento, parte fundamental e retorno à calma. Os exercícios podem ser reutilizados por todas as equipas do clube.</p></div><button type="button" className="button button-primary button-small" disabled={editor.exercises.length >= 30} onClick={() => setExerciseDraft(emptyExercise())}>＋ Criar exercício</button></div>
+            <div className="training-form-section"><div className="training-exercise-heading"><div><h3>Exercícios por fase</h3><p className="muted">Organiza aquecimento, parte fundamental e retorno à calma. Os exercícios podem ser reutilizados por todas as equipas do clube.</p></div><button type="button" className="button button-primary button-small" disabled={editor.exercises.length >= 30} onClick={() => { setLibraryOpen(false); setExerciseDraft(emptyExercise()); }}>＋ Criar exercício</button></div>
               {editor.exercises.length === 0 && <p className="training-empty-inline">Ainda não adicionaste exercícios. Cria um exercício ou escolhe um da biblioteca do clube.</p>}
               {editor.exercises.map((exercise, index) => <ExerciseEditor key={index} exercise={exercise} index={index} onChange={(next) => setEditor({ ...editor, exercises: editor.exercises.map((item, current) => current === index ? next : item) })} onRemove={() => setEditor({ ...editor, exercises: editor.exercises.filter((_, current) => current !== index) })} canRemove={editor.exercises.length > 1} />)}
             </div>
@@ -586,11 +589,12 @@ export default function TrainingPlanningView({
 
           {editor && exerciseDraft && <div className="training-exercise-modal-backdrop">
             <section className="training-exercise-modal" role="dialog" aria-modal="true" aria-labelledby="training-exercise-modal-title">
-              <div className="training-exercise-modal-heading"><div><p className="eyebrow">Exercício {editor.exercises.length + 1} de 30</p><h2 id="training-exercise-modal-title">Criar exercício</h2><p>Escolhe um exercício da biblioteca ou cria um novo, desenha o esquema e guarda-o para reutilizar.</p></div><button type="button" className="text-button" aria-label="Fechar criação do exercício" onClick={closeExerciseComposer}>Fechar</button></div>
-              <section className="exercise-library-picker">
-                <div className="exercise-library-picker-heading"><div><strong>Biblioteca do clube</strong><small>{libraryExercises.length} exercícios guardados para todas as equipas</small></div><input type="search" value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} placeholder="Pesquisar exercício" aria-label="Pesquisar biblioteca de exercícios" /></div>
-                <div className="exercise-library-picker-list">{libraryExercises.filter((item) => `${item.title} ${item.category} ${item.objective} ${item.tags?.join(" ") ?? ""}`.toLocaleLowerCase("pt-PT").includes(librarySearch.toLocaleLowerCase("pt-PT"))).slice(0, 8).map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{item.category} · {item.duration_minutes} min{item.objective ? ` · ${item.objective}` : ""}</small></div><button type="button" className="button button-secondary button-small" onClick={() => chooseLibraryExercise(item)}>Usar</button></article>)}{libraryExercises.length === 0 && <p className="training-empty-inline">Ainda não há exercícios partilhados. Os novos podem ser guardados na biblioteca ao gravar a ficha.</p>}</div>
-              </section>
+              <div className="training-exercise-modal-heading"><div><p className="eyebrow">Planeamento · Exercício {editor.exercises.length + 1} de 30</p><h2 id="training-exercise-modal-title">Criar exercício</h2><p>Define a dinâmica, organiza o espaço e desenha o esquema tático.</p></div><button type="button" className="exercise-close-button" aria-label="Fechar criação do exercício" onClick={closeExerciseComposer}>×</button></div>
+              <div className="exercise-source-toolbar"><div><span className="exercise-source-mark">▤</span><span><strong>Começar de um exercício existente?</strong><small>{libraryExercises.length} exercícios na biblioteca do clube</small></span></div><button type="button" className="button button-secondary button-small" aria-expanded={libraryOpen} onClick={() => setLibraryOpen((open) => !open)}>{libraryOpen ? "Fechar biblioteca" : "Escolher da biblioteca"}</button></div>
+              {libraryOpen && <section className="exercise-library-picker">
+                <div className="exercise-library-picker-heading"><div><strong>Biblioteca do clube</strong><small>Usa um exercício como base e adapta esta ficha.</small></div><input type="search" value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} placeholder="Pesquisar por nome ou objetivo" aria-label="Pesquisar biblioteca de exercícios" /></div>
+                <div className="exercise-library-picker-list">{libraryExercises.filter((item) => `${item.title} ${item.category} ${item.objective} ${item.tags?.join(" ") ?? ""}`.toLocaleLowerCase("pt-PT").includes(librarySearch.toLocaleLowerCase("pt-PT"))).slice(0, 8).map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{item.category} · {item.duration_minutes} min{item.objective ? ` · ${item.objective}` : ""}</small></div><button type="button" className="button button-secondary button-small" onClick={() => chooseLibraryExercise(item)}>Usar exercício</button></article>)}{libraryExercises.length === 0 && <p className="training-empty-inline">Ainda não há exercícios partilhados. Podes criar um novo e guardá-lo na biblioteca.</p>}{libraryExercises.length > 0 && libraryExercises.filter((item) => `${item.title} ${item.category} ${item.objective} ${item.tags?.join(" ") ?? ""}`.toLocaleLowerCase("pt-PT").includes(librarySearch.toLocaleLowerCase("pt-PT"))).length === 0 && <p className="training-empty-inline">Não encontrei exercícios com essa pesquisa.</p>}</div>
+              </section>}
               <form className="training-exercise-modal-form" onSubmit={addExercise}>
                 <ExerciseEditor exercise={exerciseDraft} index={editor.exercises.length} onChange={setExerciseDraft} onRemove={closeExerciseComposer} canRemove={false} />
                 <div className="training-exercise-modal-actions"><button type="button" className="button button-secondary" onClick={closeExerciseComposer}>Cancelar</button><button type="submit" className="button button-primary">Adicionar à ficha</button></div>
@@ -637,22 +641,48 @@ function ExerciseEditor({ exercise, index, onChange, onRemove, canRemove }: {
     }
     onChange({ ...exercise, diagram_file: file, diagram_url: URL.createObjectURL(file) });
   }
-  return <article className="training-exercise-card"><div className="training-exercise-card-head"><strong>Exercício {index + 1}</strong>{canRemove && <button type="button" className="text-button danger-text" onClick={onRemove}>Remover</button>}</div><div className="training-session-grid">
-    <label>Título<input required value={exercise.title} onChange={(event) => onChange({ ...exercise, title: event.target.value })} placeholder="Rondo 5 × 2" /></label>
-    <label>Duração (min)<input required type="number" min="1" max="180" value={exercise.duration_minutes} onChange={(event) => onChange({ ...exercise, duration_minutes: event.target.value })} /></label>
-    <label>Fase<select value={exercise.phase ?? "fundamental"} onChange={(event) => onChange({ ...exercise, phase: event.target.value as Exercise["phase"] })}><option value="initial">Parte inicial · ativação</option><option value="fundamental">Parte fundamental</option><option value="final">Parte final · retorno à calma</option></select></label>
-    <label>Categoria<input value={exercise.category ?? ""} onChange={(event) => onChange({ ...exercise, category: event.target.value })} placeholder="Posse, finalização, transição…" /></label>
-    <label className="training-wide">Objetivo específico<input value={exercise.objective ?? ""} onChange={(event) => onChange({ ...exercise, objective: event.target.value })} placeholder="O que se pretende treinar neste exercício" /></label>
-    <label>Critérios de sucesso<textarea value={exercise.success_criteria ?? ""} onChange={(event) => onChange({ ...exercise, success_criteria: event.target.value })} placeholder="O que observar para considerar o objetivo atingido" /></label>
-    <div className="training-form-grid"><label>Repetições / séries<input value={exercise.repetitions ?? ""} onChange={(event) => onChange({ ...exercise, repetitions: event.target.value })} placeholder="4 × 3 min" /></label><label>N.º de atletas<input type="number" min="1" max="100" value={exercise.athlete_count ?? ""} onChange={(event) => onChange({ ...exercise, athlete_count: event.target.value })} placeholder="16" /></label></div>
-    <label className="training-wide">Descrição da dinâmica<textarea required value={exercise.description} onChange={(event) => onChange({ ...exercise, description: event.target.value })} /></label>
-    <label>Organização espacial<input value={exercise.spatial_organization} onChange={(event) => onChange({ ...exercise, spatial_organization: event.target.value })} placeholder="Espaço, jogadores e material" /></label>
-    <label>Variantes<textarea value={exercise.variants} onChange={(event) => onChange({ ...exercise, variants: event.target.value })} placeholder="Progressão / regressão" /></label>
-    <div className="training-wide"><strong>Esquema tático</strong><TacticalBoard value={exercise.board_data ?? ""} onChange={(board_data) => onChange({ ...exercise, board_data })} /></div>
-    <label className="training-wide">Imagem de referência opcional<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseFile} /><small>JPG, PNG ou WEBP · máximo 5 MB</small></label>
-    {exercise.diagram_url && <div className="training-diagram-preview"><img src={exercise.diagram_url} alt={`Esquema do exercício ${index + 1}`} /><button type="button" className="text-button" onClick={() => onChange({ ...exercise, diagram_url: "", diagram_path: "", diagram_file: undefined })}>Remover imagem</button></div>}
-    {exercise.library_exercise_id ? <p className="privacy-hint training-wide">Este exercício foi reutilizado da biblioteca. As alterações desta ficha não alteram a versão original partilhada.</p> : <label className="checkbox-field training-wide"><input type="checkbox" checked={exercise.save_to_library ?? false} onChange={(event) => onChange({ ...exercise, save_to_library: event.target.checked })} />Guardar uma cópia na biblioteca do clube para reutilizar noutras equipas</label>}
-  </div></article>;
+  return <article className="training-exercise-card exercise-editor-card">
+    {canRemove && <div className="training-exercise-card-head"><strong>Exercício {index + 1}</strong><button type="button" className="text-button danger-text" onClick={onRemove}>Remover exercício</button></div>}
+    {exercise.library_exercise_id && <div className="exercise-source-note">Exercício da biblioteca selecionado. As alterações ficam nesta ficha e não alteram o original.</div>}
+    <div className="exercise-editor-body">
+      <section className="exercise-editor-section">
+        <div className="exercise-section-heading"><span>01</span><div><h3>Identificação</h3><p>O essencial para encontrares e planeares este exercício.</p></div></div>
+        <div className="training-session-grid">
+          <label className="training-wide">Nome do exercício<input required value={exercise.title} onChange={(event) => onChange({ ...exercise, title: event.target.value })} placeholder="Ex.: Rondo 5 × 2" /></label>
+          <label>Categoria<input value={exercise.category ?? ""} onChange={(event) => onChange({ ...exercise, category: event.target.value })} placeholder="Posse, finalização, transição…" /></label>
+          <label>Fase do treino<select value={exercise.phase ?? "fundamental"} onChange={(event) => onChange({ ...exercise, phase: event.target.value as Exercise["phase"] })}><option value="initial">Parte inicial · ativação</option><option value="fundamental">Parte fundamental</option><option value="final">Parte final · retorno à calma</option></select></label>
+          <label>Duração prevista<input required type="number" min="1" max="180" value={exercise.duration_minutes} onChange={(event) => onChange({ ...exercise, duration_minutes: event.target.value })} placeholder="Minutos" /></label>
+          <label className="training-wide">Objetivo específico<input value={exercise.objective ?? ""} onChange={(event) => onChange({ ...exercise, objective: event.target.value })} placeholder="O que se pretende treinar?" /></label>
+        </div>
+      </section>
+
+      <section className="exercise-editor-section">
+        <div className="exercise-section-heading"><span>02</span><div><h3>Como executar</h3><p>Explica a dinâmica para que qualquer treinador a consiga orientar.</p></div></div>
+        <div className="training-session-grid">
+          <label className="training-wide">Descrição da dinâmica<textarea required rows={4} value={exercise.description} onChange={(event) => onChange({ ...exercise, description: event.target.value })} placeholder="Descreve a organização, as regras e o que os jogadores devem fazer." /></label>
+          <label>Organização do espaço<input value={exercise.spatial_organization} onChange={(event) => onChange({ ...exercise, spatial_organization: event.target.value })} placeholder="Ex.: 20 × 20 m · 4 mini-balizas" /></label>
+          <label>Repetições / séries<input value={exercise.repetitions ?? ""} onChange={(event) => onChange({ ...exercise, repetitions: event.target.value })} placeholder="Ex.: 4 × 3 min" /></label>
+          <label>Número de atletas<input type="number" min="1" max="100" value={exercise.athlete_count ?? ""} onChange={(event) => onChange({ ...exercise, athlete_count: event.target.value })} placeholder="Ex.: 16" /></label>
+          <label>Variantes<textarea rows={2} value={exercise.variants} onChange={(event) => onChange({ ...exercise, variants: event.target.value })} placeholder="Progressão ou regressão do exercício" /></label>
+        </div>
+      </section>
+
+      <section className="exercise-editor-section exercise-board-section">
+        <div className="exercise-section-heading"><span>03</span><div><h3>Esquema tático</h3><p>Desenha a disposição dos jogadores e os movimentos principais.</p></div></div>
+        <TacticalBoard value={exercise.board_data ?? ""} onChange={(board_data) => onChange({ ...exercise, board_data })} />
+      </section>
+
+      <details className="exercise-extra-details">
+        <summary>Critérios, imagem e biblioteca <span>Opcional</span></summary>
+        <div className="exercise-extra-grid">
+          <label className="training-wide">Critérios de sucesso<textarea rows={3} value={exercise.success_criteria ?? ""} onChange={(event) => onChange({ ...exercise, success_criteria: event.target.value })} placeholder="O que observar para considerar o objetivo atingido?" /></label>
+          <label className="training-wide">Imagem de referência<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseFile} /><small>JPG, PNG ou WEBP · máximo 5 MB</small></label>
+          {exercise.diagram_url && <div className="training-diagram-preview"><img src={exercise.diagram_url} alt={`Esquema do exercício ${index + 1}`} /><button type="button" className="text-button" onClick={() => onChange({ ...exercise, diagram_url: "", diagram_path: "", diagram_file: undefined })}>Remover imagem</button></div>}
+          {exercise.library_exercise_id ? <p className="privacy-hint training-wide">Este exercício foi reutilizado da biblioteca. As alterações desta ficha não alteram a versão original partilhada.</p> : <label className="checkbox-field training-wide"><input type="checkbox" checked={exercise.save_to_library ?? false} onChange={(event) => onChange({ ...exercise, save_to_library: event.target.checked })} />Guardar uma cópia na biblioteca do clube para reutilizar noutras equipas</label>}
+        </div>
+      </details>
+    </div>
+  </article>;
 }
 
 function SessionCard({ client, profileId, setNotice, session, exercises, microcycle, attendance, registrations, onEdit, onDuplicate, onPrint, onExecution, onAttendance, busyRegistration, canManage }: {
