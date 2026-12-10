@@ -39,6 +39,7 @@ type LibraryExercise = Omit<Exercise, "diagram_file" | "diagram_url" | "duration
 };
 type Session = {
   id: string; title: string; starts_at: string; ends_at: string | null; venue: string | null;
+  meeting_point: string | null; arrival_at: string | null; equipment_note: string | null;
   microcycle_id: string | null; session_number: number | null; team_variant: string | null;
   duration_total_minutes: number | null; primary_coach: string | null; assistant_coach: string | null;
   expected_athletes: number | null; materials: string[]; technical_tactical_objective: string | null;
@@ -89,7 +90,7 @@ function parseBoardData(value?: string) {
 }
 function draftFromSession(session?: Session, exercises: Exercise[] = [], coach = ""): SessionDraft {
   return {
-    ...(session ?? { title: "Treino", starts_at: localDateTime(), venue: null, microcycle_id: null,
+    ...(session ?? { title: "Treino", starts_at: localDateTime(), venue: null, meeting_point: "", arrival_at: "", equipment_note: "", microcycle_id: null,
       session_number: null, team_variant: null, duration_total_minutes: 90, primary_coach: coach,
       assistant_coach: "", expected_athletes: null, materials: [], technical_tactical_objective: "",
       physical_objective: "", psychosocial_objective: "", initial_duration_minutes: 15,
@@ -99,6 +100,9 @@ function draftFromSession(session?: Session, exercises: Exercise[] = [], coach =
     ends_at: session?.ends_at ?? null,
     starts_at: session ? localDateTime(session.starts_at) : localDateTime(),
     venue: session?.venue ?? "",
+    meeting_point: session?.meeting_point ?? "",
+    arrival_at: session?.arrival_at ? localDateTime(session.arrival_at) : "",
+    equipment_note: session?.equipment_note ?? "",
     microcycle_id: session?.microcycle_id ?? "",
     primary_coach: session?.primary_coach ?? coach,
     assistant_coach: session?.assistant_coach ?? "",
@@ -319,6 +323,9 @@ export default function TrainingPlanningView({
       starts_at: start.toISOString(),
       ends_at: new Date(start.getTime() + duration * 60000).toISOString(),
       venue: editor.venue?.trim() || null,
+      meeting_point: editor.meeting_point?.trim() || null,
+      arrival_at: editor.arrival_at ? new Date(editor.arrival_at).toISOString() : null,
+      equipment_note: editor.equipment_note?.trim() || null,
       microcycle_id: editor.microcycle_id || null,
       session_number: Number(editor.session_number) || null,
       team_variant: editor.team_variant || null,
@@ -548,6 +555,9 @@ export default function TrainingPlanningView({
               <label>Treinador adjunto<input required value={editor.assistant_coach ?? ""} onChange={(event) => setEditor({ ...editor, assistant_coach: event.target.value })} /></label>
               <label>Atletas previstos<input required type="number" min="0" max="100" value={editor.expected_athletes ?? ""} onChange={(event) => setEditor({ ...editor, expected_athletes: Number(event.target.value) || null })} /></label>
               <label>Campo / local<input required list="training-venues" value={editor.venue ?? ""} onChange={(event) => setEditor({ ...editor, venue: event.target.value })} placeholder="Escolher ou escrever" /><datalist id="training-venues">{venues.map((item) => <option key={item.id} value={item.name} />)}</datalist></label>
+              <label>Hora de concentração<input type="datetime-local" value={editor.arrival_at ?? ""} onChange={(event) => setEditor({ ...editor, arrival_at: event.target.value })} /></label>
+              <label>Ponto de encontro<input value={editor.meeting_point ?? ""} onChange={(event) => setEditor({ ...editor, meeting_point: event.target.value })} maxLength={160} placeholder="Ex.: entrada do campo" /></label>
+              <label className="training-wide">Equipamento a usar / indicação para os atletas<input value={editor.equipment_note ?? ""} onChange={(event) => setEditor({ ...editor, equipment_note: event.target.value })} maxLength={300} placeholder="Ex.: equipamento preto, caneleiras" /></label>
               <label className="training-wide">Material necessário<select multiple value={editor.materials} onChange={(event) => setEditor({ ...editor, materials: Array.from(event.target.selectedOptions).map((option) => option.value) })}>{materialOptions.map((item) => <option key={item}>{item}</option>)}</select><small>Usa Ctrl/Cmd para selecionar vários materiais.</small></label>
             </div></div>
             <div className="training-form-section"><h3>Objetivos da sessão</h3><div className="training-session-grid">

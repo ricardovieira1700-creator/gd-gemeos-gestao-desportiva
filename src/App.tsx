@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 23381)
-Total output lines: 1984
-
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
@@ -21,13 +18,15 @@ import SensitiveAccessView from "./SensitiveAccessView";
 import SensitiveStaffView from "./SensitiveStaffView";
 import TrainingPlanningView from "./TrainingPlanningView";
 import EventAvailabilityEditor from "./EventAvailabilityEditor";
+import AthleteScheduleView from "./AthleteScheduleView";
 
 type Profile = {
   id: string;
   club_id: string;
   full_name: string;
-  role: "admin" | "coach" | "health_staff" | "wellbeing_staff";
+  role: "admin" | "coach" | "health_staff" | "wellbeing_staff" | "athlete";
   login_code: string;
+  athlete_id?: string | null;
 };
 type ClubProfile = Profile & { role: "admin" | "coach" };
 
@@ -84,6 +83,7 @@ type MatchRecord = {
   venue: string | null;
   meeting_point: string | null;
   arrival_at: string | null;
+  equipment_note: string | null;
   period_count: number;
   period_length_minutes: number;
   actual_duration_seconds: number | null;
@@ -278,7 +278,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       };
       const { data: profileData, error: profileError } = await client
         .from("profiles")
-        .select("id, club_id, full_name, role, login_code")
+        .select("id, club_id, full_name, role, login_code, athlete_id")
         .eq("id", session.user.id)
         .maybeSingle();
       if (profileError || !profileData) {
@@ -291,6 +291,15 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       }
 
       const currentProfile = profileData as Profile;
+      if (currentProfile.role === "athlete") {
+        if (active) {
+          setProfile(currentProfile);
+          setTeamSeasons([]);
+          setOfflineContext(false);
+          setLoading(false);
+        }
+        return;
+      }
       let sensitiveTeamSeasonIds: string[] | null = null;
       if (currentProfile.role === "health_staff" || currentProfile.role === "wellbeing_staff") {
         const domain = currentProfile.role === "health_staff" ? "health" : "wellbeing";
@@ -383,6 +392,9 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       </main>
     );
   }
+  if (profile.role === "athlete") {
+    return <AthleteScheduleView client={client} profileId={profile.id} fullName={profile.full_name} />;
+  }
   if (teamSeasons.length === 0) {
     return (
       <main className="center-state">
@@ -403,7 +415,6 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
   if (profile.role === "health_staff" || profile.role === "wellbeing_staff") {
     return <SensitiveStaffView client={client} profile={profile as Profile & { role: "health_staff" | "wellbeing_staff" }} teamSeasons={teamSeasons} />;
   }
-
   const activeTeam = teamSeasons.find((item) => item.id === selectedTeamSeasonId) ?? teamSeasons[0];
   return (
     <ClubApp
@@ -468,7 +479,7 @@ function ClubApp({
           .order("starts_at", { ascending: true }),
         client
           .from("matches")
-          .select("id, opponent, is_home, kickoff_at, venue, meeting_point, arrival_at, period_count, period_length_minutes, actual_duration_seconds, status, home_score, away_score")
+          .select("id, opponent, is_home, kickoff_at, venue, meeting_point, arrival_at, equipment_note, period_count, period_length_minutes, actual_duration_seconds, status, home_score, away_score")
           .eq("team_season_id", teamSeason.id)
           .order("kickoff_at", { ascending: true }),
       ]);
@@ -1001,13 +1012,275 @@ function RosterView({
     });
     setEditing(false);
     setNotice("Ficha do atleta atualizada.");
-    o…3381 tokens truncated…             <label>Adversário<input value={opponent} onChange={(event) => setOpponent(event.target.value)} required maxLength={120} /></label>
+    onCreated();
+  }
+
+  function getAvailability(item: Registration) {
+    return item.availability?.status ?? (item.injured ? "unavailable" : "available");
+  }
+
+  function getAvailabilityLabel(item: Registration) {
+    const status = getAvailability(item);
+    return status === "restricted" ? "Condicionado" : status === "unavailable" ? "Indisponível" : "Disponível";
+  }
+
+  async function removeAthlete() {
+    if (!selected || busyRemove) return;
+    const athleteName = selected.athlete?.full_name ?? "este atleta";
+    const confirmed = window.confirm(
+      `Queres remover ${athleteName} do plantel ${teamSeason.teams?.name ?? "desta equipa"} ${teamSeason.seasons?.name ?? ""}? Deixará de aparecer no plantel e nas convocatórias futuras. Os registos já guardados ficam preservados.`,
+    );
+    if (!confirmed) return;
+
+    setBusyRemove(true);
+    setNotice("");
+    const { error } = await client.rpc("remove_athlete_registration", {
+      p_registration_id: selected.id,
+    });
+    setBusyRemove(false);
+    if (error) {
+      setNotice("Não foi possível remover o atleta do plantel. Confirma as permissões e tenta novamente.");
+      return;
+    }
+
+    setSelected(null);
+    setEditing(false);
+    setNotice("Atleta removido do plantel. Os registos anteriores foram preservados.");
+    onCreated();
+  }
+
+  return (
+    <div className="page-stack">
+      <PageTitle eyebrow={`Época ${teamSeason.seasons?.name ?? ""}`} title={`Plantel ${teamSeason.teams?.name ?? ""}`} subtitle={registrations.length + " atletas inscritos"} action={<button className="button button-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "Fechar" : "＋ Adicionar atleta"}</button>} />
+      {showForm && (
+        <form className="panel form-panel" onSubmit={(event) => void createAthlete(event)}>
+          <div className="panel-heading"><div><p className="eyebrow">Novo registo</p><h2>Ficha de atleta</h2></div></div>
+          <div className="form-grid">
+            <label className="field-wide">Nome completo<input value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} /></label>
+            <label>Número<input type="number" min="1" max="99" inputMode="numeric" value={number} onChange={(event) => setNumber(event.target.value)} /></label>
+            <label>Posição<input value={position} onChange={(event) => setPosition(event.target.value)} placeholder="Ex.: defesa" maxLength={50} /></label>
+          </div>
+          <p className="privacy-hint">Registamos apenas dados de plantel nesta fase. Não introduzas informação médica, escolar ou psicológica.</p>
+          <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar atleta"}</button>
+        </form>
+      )}
+      {selected && !editing && (
+        <article className="panel athlete-detail">
+          <button type="button" className="close-button" onClick={() => { setSelected(null); setEditing(false); }} aria-label="Fechar ficha">×</button>
+          <p className="eyebrow">Ficha de atleta</p>
+          <h2>{selected.athlete?.full_name ?? "Atleta"}</h2>
+          <div className="detail-chips">
+            <span>#{selected.shirt_number ?? "—"}</span>
+            <span>{selected.position || "Posição por definir"}</span>
+            <span className={getAvailability(selected) !== "available" ? "injured-chip" : ""}>{getAvailabilityLabel(selected)}</span>
+          </div>
+          {selected.availability?.coach_restriction && <p className="privacy-hint">Instrução da equipa de saúde: {selected.availability.coach_restriction}{selected.availability.valid_until ? ` · até ${new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon" }).format(new Date(selected.availability.valid_until + "T12:00:00"))}` : ""}</p>}
+          <div className="form-actions athlete-actions">
+            <button type="button" className="button button-secondary button-small" onClick={startEditing}>Editar atleta</button>
+            <button type="button" className="button button-danger button-small" disabled={busyRemove} onClick={() => void removeAthlete()}>{busyRemove ? "A remover…" : "Remover do plantel"}</button>
+          </div>
+        </article>
+      )}
+      {selected && editing && (
+        <form className="panel form-panel" onSubmit={(event) => void saveAthlete(event)}>
+          <button type="button" className="close-button" onClick={() => setEditing(false)} aria-label="Cancelar edição">×</button>
+          <div className="panel-heading"><div><p className="eyebrow">Ficha de atleta</p><h2>Editar atleta</h2></div></div>
+          <div className="form-grid">
+            <label className="field-wide">Nome completo<input value={editName} onChange={(event) => setEditName(event.target.value)} required maxLength={120} /></label>
+            <label>Número<input type="number" min="1" max="99" inputMode="numeric" value={editNumber} onChange={(event) => setEditNumber(event.target.value)} /></label>
+            <label>Posição<input value={editPosition} onChange={(event) => setEditPosition(event.target.value)} maxLength={50} /></label>
+          </div>
+          <p className="privacy-hint">A disponibilidade é atualizada pela equipa de saúde na respetiva área profissional.</p>
+          <div className="form-actions">
+            <button className="button button-primary" disabled={busyEdit}>{busyEdit ? "A guardar…" : "Guardar alterações"}</button>
+            <button type="button" className="button button-secondary" onClick={() => setEditing(false)}>Cancelar</button>
+          </div>
+        </form>
+      )}
+      <section className="panel roster-panel">
+        <div className="roster-toolbar"><div><p className="eyebrow">{teamSeason.teams?.name ?? "Equipa"}</p><h2>Jogadores</h2></div><span className="count-pill">{registrations.length}</span></div>
+        {registrations.length === 0 ? (
+          <EmptyState title="Ainda não há atletas no plantel" detail="Adiciona os primeiros jogadores para começares a gerir presenças e convocatórias." />
+        ) : (
+          <div className="roster-list">
+            {registrations.map((item) => (
+              <button className="roster-row" key={item.id} onClick={() => { setSelected(item); setEditing(false); }}>
+                <span className="shirt-number">{item.shirt_number ?? "—"}</span>
+                <span className="roster-player"><strong>{item.athlete?.full_name ?? "Atleta"}</strong><small>{item.position || "Posição por definir"}</small></span>
+                <span className={getAvailability(item) !== "available" ? "roster-status injured" : "roster-status"}>{getAvailabilityLabel(item)}</span><span className="row-chevron">›</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AgendaView({ teamSeason, trainings, matches, onOpenTraining }: {
+  teamSeason: TeamSeason; trainings: TrainingSession[]; matches: MatchRecord[];
+  onOpenTraining: (request: TrainingRequest) => void;
+}) {
+  const [mode, setMode] = useState<"week" | "month">("week");
+
+  const rangeEnd = new Date();
+  rangeEnd.setDate(rangeEnd.getDate() + (mode === "week" ? 7 : 31));
+  const upcomingTraining = trainings.filter((item) => new Date(item.starts_at) >= new Date() && new Date(item.starts_at) <= rangeEnd);
+  const upcomingMatches = matches.filter((item) => item.status !== "finished" && new Date(item.kickoff_at) >= new Date() && new Date(item.kickoff_at) <= rangeEnd);
+  const teamName = teamSeason.teams?.name ?? "Equipa";
+  const events = [
+    ...upcomingTraining.map((item) => ({ id: item.id, kind: "training" as const, date: item.starts_at, title: item.title, place: item.venue, item })),
+    ...upcomingMatches.map((item) => ({ id: item.id, kind: "match" as const, date: item.kickoff_at, title: teamName + " vs. " + item.opponent, place: item.venue, item })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+
+  return (
+    <div className="page-stack">
+      <PageTitle eyebrow={`Planeamento · ${teamName}`} title="Agenda" subtitle="Treinos completos e jogos da equipa" action={<button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button>} />
+      <section className="panel agenda-panel">
+        <div className="agenda-toolbar">
+          <div><p className="eyebrow">{teamName} · {teamSeason.seasons?.name}</p><h2>Próximos compromissos</h2></div>
+          <div className="segmented-control">
+            <button className={mode === "week" ? "selected" : ""} onClick={() => setMode("week")}>7 dias</button>
+            <button className={mode === "month" ? "selected" : ""} onClick={() => setMode("month")}>30 dias</button>
+          </div>
+        </div>
+        {events.length === 0 ? (
+          <EmptyState title="Sem compromissos neste período" detail="Marca um treino ou cria um jogo para preencher a agenda." />
+        ) : (
+          <div className="agenda-list">
+            {events.map((event) => (
+              <div className="agenda-event-wrap" key={event.kind + event.id}>
+                <div className="agenda-event">
+                  <div className={event.kind === "match" ? "agenda-event-icon match" : "agenda-event-icon"}>{event.kind === "match" ? "◉" : "▦"}</div>
+                  <div className="agenda-event-copy"><span className="event-type">{event.kind === "match" ? "Jogo" : "Treino"} · {formatTime(event.date)}</span><strong>{event.title}</strong><small>{event.place || "Local por definir"}</small></div>
+                  <div className="agenda-date"><strong>{formatShortDate(event.date)}</strong><small>{formatWeekday(event.date)}</small></div>
+                  {event.kind === "training" && <button className="button button-secondary button-small" onClick={() => onOpenTraining({ sessionId: event.id })}>Abrir ficha</button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function GamesView({
+  client,
+  profile,
+  session,
+  teamSeason,
+  registrations,
+  matches,
+  onCreated,
+  setNotice,
+}: {
+  client: SupabaseClient<any>;
+  profile: Profile;
+  session: Session;
+  teamSeason: TeamSeason;
+  registrations: Registration[];
+  matches: MatchRecord[];
+  onCreated: () => void;
+  setNotice: (message: string) => void;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [opponent, setOpponent] = useState("");
+  const [competitionName, setCompetitionName] = useState("");
+  const [kickoff, setKickoff] = useState("");
+  const [isHome, setIsHome] = useState(true);
+  const [venue, setVenue] = useState("");
+  const [meetingPoint, setMeetingPoint] = useState("");
+  const [arrival, setArrival] = useState("");
+  const [equipmentNote, setEquipmentNote] = useState("");
+  const [periodLength, setPeriodLength] = useState("45");
+  const [busy, setBusy] = useState(false);
+  const [selectedMatch, setSelectedMatch] = useState<MatchRecord | null>(null);
+
+  async function createMatch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice("");
+    let competitionId: string | null = null;
+    if (competitionName.trim()) {
+      const { data: competition, error: competitionError } = await client
+        .from("competitions")
+        .upsert(
+          { team_season_id: teamSeason.id, name: competitionName.trim() },
+          { onConflict: "team_season_id,name" },
+        )
+        .select("id")
+        .single();
+      if (competitionError) {
+        setBusy(false);
+        setNotice("Não foi possível guardar a competição.");
+        return;
+      }
+      competitionId = competition.id;
+    }
+
+    const { error } = await client.from("matches").insert({
+      team_season_id: teamSeason.id,
+      competition_id: competitionId,
+      opponent: opponent.trim(),
+      is_home: isHome,
+      kickoff_at: new Date(kickoff).toISOString(),
+      venue: venue.trim() || null,
+      meeting_point: meetingPoint.trim() || null,
+      arrival_at: arrival ? new Date(arrival).toISOString() : null,
+      equipment_note: equipmentNote.trim() || null,
+      period_count: 2,
+      period_length_minutes: Number(periodLength),
+      created_by: profile.id,
+    });
+    setBusy(false);
+    if (error) {
+      setNotice("Não foi possível criar o jogo. Confirma as permissões e tenta novamente.");
+      return;
+    }
+    setOpponent("");
+    setCompetitionName("");
+    setIsHome(true);
+    setKickoff("");
+    setVenue("");
+    setMeetingPoint("");
+    setArrival("");
+    setEquipmentNote("");
+    setShowForm(false);
+    setNotice("Jogo adicionado à agenda.");
+    onCreated();
+  }
+
+  return (
+    <div className="page-stack">
+      {selectedMatch ? (
+        <MatchDetail
+          key={selectedMatch.id}
+          client={client}
+          profile={profile}
+          session={session}
+          match={selectedMatch}
+          teamName={teamSeason.teams?.name ?? "Equipa"}
+          registrations={registrations}
+          onBack={() => setSelectedMatch(null)}
+          onUpdated={onCreated}
+          setNotice={setNotice}
+        />
+      ) : (
+        <>
+          <PageTitle eyebrow="Competição" title="Jogos" subtitle="Preparação, convocatória e registo ao vivo" action={<button className="button button-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "Fechar" : "＋ Criar jogo"}</button>} />
+          {showForm && (
+            <form className="panel form-panel" onSubmit={(event) => void createMatch(event)}>
+              <div className="panel-heading"><div><p className="eyebrow">Novo jogo</p><h2>Ficha da partida</h2></div></div>
+              <div className="form-grid">
+                <label>Adversário<input value={opponent} onChange={(event) => setOpponent(event.target.value)} required maxLength={120} /></label>
                 <label>Competição<input value={competitionName} onChange={(event) => setCompetitionName(event.target.value)} placeholder="Opcional" maxLength={120} /></label>
                 <label>Data e hora<input type="datetime-local" value={kickoff} onChange={(event) => setKickoff(event.target.value)} required /></label>
                 <label>Local da equipa<select value={isHome ? "home" : "away"} onChange={(event) => setIsHome(event.target.value === "home")}><option value="home">Casa</option><option value="away">Fora</option></select></label>
                 <label>Local<input value={venue} onChange={(event) => setVenue(event.target.value)} maxLength={120} /></label>
                 <label>Chegada da equipa<input type="datetime-local" value={arrival} onChange={(event) => setArrival(event.target.value)} /></label>
                 <label>Ponto de encontro<input value={meetingPoint} onChange={(event) => setMeetingPoint(event.target.value)} maxLength={160} /></label>
+                <label>Equipamento a usar<input value={equipmentNote} onChange={(event) => setEquipmentNote(event.target.value)} placeholder="Ex.: equipamento preto, caneleiras" maxLength={300} /></label>
                 <label>Duração de cada parte (minutos)<input type="number" min="1" max="120" value={periodLength} onChange={(event) => setPeriodLength(event.target.value)} required /></label>
               </div>
               <p className="privacy-hint">A duração inicial é 2 × {periodLength || 45} min. O tempo efetivo do jogo é guardado ao terminar, incluindo compensação.</p>
@@ -1061,6 +1334,7 @@ function MatchDetail({
   const [events, setEvents] = useState<MatchEventRecord[]>([]);
   const [queued, setQueued] = useState<OfflineMatchEvent[]>([]);
   const [squad, setSquad] = useState<SquadRecord[]>([]);
+  const [eventAvailability, setEventAvailability] = useState<Record<string, "available" | "unavailable" | "maybe">>({});
   const [athleteId, setAthleteId] = useState("");
   const [incomingId, setIncomingId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1133,10 +1407,11 @@ function MatchDetail({
   useEffect(() => {
     let active = true;
     async function loadMatch() {
-      const [eventResult, squadResult, noteResult] = await Promise.all([
+      const [eventResult, squadResult, noteResult, availabilityResult] = await Promise.all([
         client.from("match_events").select("id, sequence_number, elapsed_seconds, event_type, athlete_registration_id, related_registration_id, note").eq("match_id", match.id).order("elapsed_seconds").order("sequence_number"),
         client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id),
         client.from("match_notes").select("coach_note").eq("match_id", match.id).eq("created_by", profile.id).maybeSingle(),
+        client.from("event_availability").select("registration_id, status").eq("match_id", match.id),
       ]);
       if (!active) return;
       if (eventResult.error || squadResult.error) {
@@ -1160,6 +1435,9 @@ function MatchDetail({
         writeLocalCache("gd-match-data-" + match.id, { events: nextEvents, squad: nextSquad });
       }
       setNote(noteResult.data?.coach_note ?? "");
+      if (!availabilityResult.error) {
+        setEventAvailability(Object.fromEntries(((availabilityResult.data ?? []) as { registration_id: string; status: "available" | "unavailable" | "maybe" }[]).map((item) => [item.registration_id, item.status])));
+      }
       const pending = await readQueuedMatchEvents(match.id, session.user.id).catch(() => []);
       if (active) setQueued(pending);
     }
@@ -1339,6 +1617,13 @@ function MatchDetail({
   }
 
   async function updateSquad(registrationId: string, role: string) {
+    const player = registrations.find((item) => item.id === registrationId);
+    const alreadyCalled = squad.some((item) => item.registration_id === registrationId);
+    const selectable = Boolean(player && !player.injured && player.availability?.status !== "unavailable" && eventAvailability[registrationId] !== "unavailable");
+    if (role && !alreadyCalled && !selectable) {
+      setNotice("Este atleta está indisponível ou lesionado e não pode ser convocado.");
+      return;
+    }
     const alreadyStarter = squad.some((item) => item.registration_id === registrationId && item.squad_role === "starter");
     const currentStarterCount = squad.filter((item) => item.squad_role === "starter").length;
     if (role === "starter" && !alreadyStarter && currentStarterCount >= 11) {
@@ -1382,6 +1667,52 @@ function MatchDetail({
     const nextSquad = (data ?? []) as SquadRecord[];
     setSquad(nextSquad);
     writeLocalCache("gd-match-data-" + match.id, { events, squad: nextSquad });
+  }
+
+  async function copySquadToWhatsApp() {
+    const selected = registrations
+      .filter((player) => squad.some((item) => item.registration_id === player.id))
+      .sort((a, b) => {
+        const order = { starter: 0, substitute: 1, called_up: 2 };
+        return order[squad.find((item) => item.registration_id === a.id)!.squad_role] - order[squad.find((item) => item.registration_id === b.id)!.squad_role];
+      });
+    if (selected.length === 0) {
+      setNotice("Seleciona pelo menos um atleta para copiar a convocatória.");
+      return;
+    }
+    const date = new Date(match.kickoff_at).toLocaleDateString("pt-PT", { weekday: "long", day: "2-digit", month: "long" });
+    const lines = [
+      `📋 *Convocatória · ${teamName}*`,
+      `⚽ ${match.is_home ? `${teamName} vs. ${match.opponent}` : `${match.opponent} vs. ${teamName}`}`,
+      `📅 ${date} · ${formatTime(match.kickoff_at)}`,
+      match.arrival_at ? `🕒 Concentração: ${formatTime(match.arrival_at)}` : "",
+      match.meeting_point ? `📍 Encontro: ${match.meeting_point}` : "",
+      match.venue ? `🏟️ Local: ${match.venue}` : "",
+      match.equipment_note ? `🎒 Equipamento: ${match.equipment_note}` : "",
+      "",
+      ...selected.map((player) => {
+        const role = squad.find((item) => item.registration_id === player.id)?.squad_role;
+        const suffix = role === "starter" ? " · Titular" : role === "substitute" ? " · Suplente" : "";
+        return `${player.shirt_number ? `#${player.shirt_number} ` : ""}${player.athlete?.full_name ?? "Atleta"}${suffix}`;
+      }),
+    ].filter(Boolean).join("\n");
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(lines);
+      else {
+        const area = document.createElement("textarea");
+        area.value = lines;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.append(area);
+        area.select();
+        const copied = document.execCommand("copy");
+        area.remove();
+        if (!copied) throw new Error("clipboard unavailable");
+      }
+      setNotice("Convocatória copiada. Já podes colá-la no WhatsApp.");
+    } catch {
+      setNotice("Não foi possível copiar. Verifica as permissões do navegador e tenta novamente.");
+    }
   }
 
   async function changeStatus(status: MatchRecord["status"]) {
@@ -1440,7 +1771,7 @@ function MatchDetail({
       <button className="back-button" onClick={onBack}>← <span>Voltar aos jogos</span></button>
       <section className="match-hero">
         <div className="match-hero-top">
-          <div><p className="eyebrow">{match.is_home ? "Jogo em casa" : "Jogo fora"} · {formatLongDate(new Date(match.kickoff_at))}</p><h1>{match.is_home ? <>{teamName} <span>vs.</span> {match.opponent}</> : <>{match.opponent} <span>vs.</span> {teamName}</>}</h1><p className="muted">{match.venue || "Local por definir"}{match.arrival_at ? " · Chegada: " + formatTime(match.arrival_at) : ""}{match.meeting_point ? " · Encontro: " + match.meeting_point : ""}</p></div>
+          <div><p className="eyebrow">{match.is_home ? "Jogo em casa" : "Jogo fora"} · {formatLongDate(new Date(match.kickoff_at))}</p><h1>{match.is_home ? <>{teamName} <span>vs.</span> {match.opponent}</> : <>{match.opponent} <span>vs.</span> {teamName}</>}</h1><p className="muted">{match.venue || "Local por definir"}{match.arrival_at ? " · Concentração: " + formatTime(match.arrival_at) : ""}{match.meeting_point ? " · Encontro: " + match.meeting_point : ""}{match.equipment_note ? " · Equipamento: " + match.equipment_note : ""}</p></div>
           <span className={"status-badge status-" + localStatus}>{localStatus === "live" ? "Ao vivo" : localStatus === "finished" ? "Terminado" : "Agendado"}</span>
         </div>
         <div className="match-score-row">
@@ -1497,19 +1828,24 @@ function MatchDetail({
         </div>
       </section>
 
-      <section className="panel match-squad-panel"><div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Disponibilidade para o jogo</h2></div></div><EventAvailabilityEditor client={client} eventType="match" eventId={match.id} registrations={registrations} profileId={profile.id} setNotice={setNotice} /></section>
+      <section className="panel match-squad-panel"><div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Disponibilidade para o jogo</h2></div></div><EventAvailabilityEditor client={client} eventType="match" eventId={match.id} registrations={registrations} profileId={profile.id} setNotice={setNotice} onChange={(registrationId, status) => setEventAvailability((current) => { const next = { ...current }; if (status) next[registrationId] = status; else delete next[registrationId]; return next; })} /></section>
 
       <section className="panel match-squad-panel">
         <div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Convocatória e onze</h2></div><span className="count-pill">{squad.length} convocados</span></div>
+        <div className="squad-tools"><p className="privacy-hint">Atletas lesionados ou que indicaram ausência ficam fora da seleção.</p><button className="button button-secondary button-small" type="button" onClick={() => void copySquadToWhatsApp()}>Copiar convocatória para WhatsApp</button></div>
         {registrations.length === 0 ? <EmptyState title="Plantel vazio" detail="Adiciona atletas antes de preparar a convocatória." /> : (
           <div className="squad-list">
             {registrations.map((player) => {
               const entry = squad.find((item) => item.registration_id === player.id);
+              const isSelectable = !player.injured && player.availability?.status !== "unavailable" && eventAvailability[player.id] !== "unavailable";
+              const unavailabilityLabel = player.injured || player.availability?.status === "unavailable"
+                ? "Lesionado / indisponível"
+                : eventAvailability[player.id] === "unavailable" ? "Assinalou ausência" : "";
               return (
                 <div className="squad-row" key={player.id}>
                   <span className="shirt-number">{player.shirt_number ?? "—"}</span>
-                  <strong>{player.athlete?.full_name ?? "Atleta"}</strong>
-                  <select aria-label={"Estado na convocatória de " + player.athlete?.full_name} value={entry?.squad_role ?? ""} disabled={busy} onChange={(event) => void updateSquad(player.id, event.target.value)}>
+                  <span className="squad-player-name"><strong>{player.athlete?.full_name ?? "Atleta"}</strong>{unavailabilityLabel && <small className="availability-warning">{unavailabilityLabel}</small>}</span>
+                  <select aria-label={"Estado na convocatória de " + player.athlete?.full_name} value={entry?.squad_role ?? ""} disabled={busy || (!entry && !isSelectable)} onChange={(event) => void updateSquad(player.id, event.target.value)}>
                     <option value="">Fora da convocatória</option>
                     <option value="called_up">Convocado</option>
                     <option value="starter">Onze inicial</option>
