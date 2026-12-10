@@ -829,7 +829,7 @@ function HomeView({
       </section>
 
       <section className="stats-grid">
-        <StatCard label="Atletas no plantel" value={String(rosterCount)} detail="inscritos nesta época" icon="♟" />
+        <StatCard label="Atletas no clube" value={String(rosterCount)} detail="inscritos nesta época" icon="♟" />
         <StatCard label="Próximo treino" value={nextTraining ? formatShortDate(nextTraining.starts_at) : "—"} detail={nextTraining ? formatTime(nextTraining.starts_at) : "sem treino marcado"} icon="▦" />
         <StatCard label="Próximo jogo" value={nextMatch ? formatShortDate(nextMatch.kickoff_at) : "—"} detail={nextMatch ? "vs. " + nextMatch.opponent : "sem jogo marcado"} icon="◉" />
       </section>

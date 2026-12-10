@@ -132,18 +132,32 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
       .single();
     if (teamError || !team) {
       setBusy(false);
-      setMessage("Não foi possível criar a equipa. Confirma se já existe uma equipa com esse nome.");
+      setMessage(teamError?.code === "23505"
+        ? "Já existe uma equipa com esse nome neste clube. Escolhe outro nome."
+        : `Não foi possível criar a equipa: ${teamError?.message ?? "resposta vazia do Supabase"}`);
       return;
     }
 
-    const { data: teamSeason, error: teamSeasonError } = await client.from("team_seasons")
-      .insert({ team_id: team.id, season_id: teamSeasonId })
-      .select("id, team_id, season_id")
-      .single();
-    if (teamSeasonError || !teamSeason) {
+    // Keep INSERT and SELECT separate: the RLS SELECT helper evaluates the
+    // newly created association after the insert transaction has committed.
+    const { error: teamSeasonError } = await client.from("team_seasons")
+      .insert({ team_id: team.id, season_id: teamSeasonId });
+    if (teamSeasonError) {
       await client.from("teams").delete().eq("id", team.id);
       setBusy(false);
-      setMessage("A equipa foi criada, mas não foi possível associá-la à época. Tenta novamente.");
+      setMessage(`A equipa não ficou associada à época: ${teamSeasonError.message}`);
+      return;
+    }
+
+    const { data: teamSeason, error: teamSeasonReadError } = await client.from("team_seasons")
+      .select("id, team_id, season_id")
+      .eq("team_id", team.id)
+      .eq("season_id", teamSeasonId)
+      .single();
+    if (teamSeasonReadError || !teamSeason) {
+      setBusy(false);
+      setReloadCounter((current) => current + 1);
+      setMessage(`A equipa ficou associada, mas não consegui atualizar a lista: ${teamSeasonReadError?.message ?? "resposta vazia do Supabase"}`);
       return;
     }
 

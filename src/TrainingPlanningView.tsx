@@ -407,15 +407,25 @@ export default function TrainingPlanningView({
 
   async function setAttendanceStatus(sessionId: string, registrationId: string, status: string) {
     setAttendanceBusy(registrationId);
-    const { error } = await client.from("attendance").upsert({
-      training_session_id: sessionId, registration_id: registrationId, status, marked_by: profile.id,
-    }, { onConflict: "training_session_id,registration_id" });
-    setAttendanceBusy("");
-    if (error) { setNotice("Não foi possível guardar a assiduidade: " + errorText(error)); return; }
-    setAttendance((current) => [
-      ...current.filter((item) => !(item.training_session_id === sessionId && item.registration_id === registrationId)),
-      { training_session_id: sessionId, registration_id: registrationId, status },
-    ]);
+    try {
+      const { data, error } = await client.from("attendance").upsert({
+        training_session_id: sessionId, registration_id: registrationId, status, marked_by: profile.id,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "training_session_id,registration_id" })
+        .select("training_session_id, registration_id, status")
+        .single();
+      if (error) throw error;
+      if (!data) throw new Error("O Supabase não confirmou a gravação. Tenta novamente.");
+      setAttendance((current) => [
+        ...current.filter((item) => !(item.training_session_id === sessionId && item.registration_id === registrationId)),
+        data as Attendance,
+      ]);
+      setNotice("Assiduidade guardada.");
+    } catch (error) {
+      setNotice("Não foi possível guardar a assiduidade: " + errorText(error));
+    } finally {
+      setAttendanceBusy("");
+    }
   }
 
   async function saveExecution(session: Session, exerciseRows: Exercise[], notes: string) {
@@ -699,7 +709,7 @@ function SessionCard({ client, profileId, setNotice, session, exercises, microcy
   const plannedExerciseMinutes = exercises.reduce((sum, item) => sum + (Number(item.duration_minutes) || 0), 0);
   const actualExerciseMinutes = exercises.reduce((sum, item) => sum + (Number(item.actual_duration_minutes) || 0), 0);
   return <article className="training-session-card">
-    <div className="training-session-card-top"><div className="training-session-date"><strong>{new Date(session.starts_at).toLocaleDateString("pt-PT", { day: "2-digit" })}</strong><small>{new Date(session.starts_at).toLocaleDateString("pt-PT", { month: "short" })}</small></div><div className="training-session-main"><div className="training-session-kicker">{session.session_number ? `Sessão n.º ${session.session_number} · ` : ""}{displayTime(session.starts_at)} · {session.duration_total_minutes ?? "—"} min</div><h3>{session.title}</h3><p>{session.primary_coach || "Treinador por indicar"}{session.assistant_coach ? ` · Adjunto ${session.assistant_coach}` : ""}{session.venue ? ` · ${session.venue}` : ""}</p><div className="training-tags">{microcycle && <span>{microcycle.title}</span>}{session.team_variant && <span>Equipa {session.team_variant}</span>}<span>{exercises.length} {exercises.length === 1 ? "exercício" : "exercícios"}</span><span>{present}/{registrations.length} presentes</span>{session.execution_recorded_at && <span>Execução registada · {actualExerciseMinutes}/{plannedExerciseMinutes} min</span>}</div></div><div className="training-session-actions"><button className="button button-secondary button-small" onClick={() => setExpanded(!expanded)}>{expanded ? "Fechar" : "Assiduidade"}</button>{canManage && <button className="button button-secondary button-small" onClick={onExecution}>Registar execução</button>}{canManage && <button className="button button-secondary button-small" onClick={onEdit}>Editar</button>}<button className="button button-secondary button-small" onClick={onDuplicate}>Duplicar</button><button className="button button-secondary button-small" onClick={onPrint}>PDF</button></div></div>
+    <div className="training-session-card-top"><div className="training-session-date"><strong>{new Date(session.starts_at).toLocaleDateString("pt-PT", { day: "2-digit" })}</strong><small>{new Date(session.starts_at).toLocaleDateString("pt-PT", { month: "short" })}</small></div><div className="training-session-main"><div className="training-session-kicker">{session.session_number ? `Sessão n.º ${session.session_number} · ` : ""}{displayTime(session.starts_at)} · {session.duration_total_minutes ?? "—"} min</div><h3>{session.title}</h3><p>{session.primary_coach || "Treinador por indicar"}{session.assistant_coach ? ` · Adjunto ${session.assistant_coach}` : ""}{session.venue ? ` · ${session.venue}` : ""}</p><div className="training-tags">{microcycle && <span>{microcycle.title}</span>}{session.team_variant && <span>Equipa {session.team_variant}</span>}<span>{exercises.length} {exercises.length === 1 ? "exercício" : "exercícios"}</span><span>{present}/{registrations.length} presentes</span>{session.execution_recorded_at && <span>Execução registada · {actualExerciseMinutes}/{plannedExerciseMinutes} min</span>}</div></div><div className="training-session-actions"><button className="button button-secondary button-small" onClick={() => setExpanded(!expanded)}>{expanded ? "Fechar assiduidade" : "Registar presenças"}</button>{canManage && <button className="button button-secondary button-small" onClick={onExecution}>Registar execução</button>}{canManage && <button className="button button-secondary button-small" onClick={onEdit}>Editar</button>}<button className="button button-secondary button-small" onClick={onDuplicate}>Duplicar</button><button className="button button-secondary button-small" onClick={onPrint}>PDF</button></div></div>
     <div className="training-objective-strip"><span><small>Técnico-tático</small><strong>{session.technical_tactical_objective || "Por definir"}</strong></span><span><small>Físico</small><strong>{session.physical_objective || "Por definir"}</strong></span><span><small>Psicossocial</small><strong>{session.psychosocial_objective || "Por definir"}</strong></span></div>
     {expanded && <div className="training-attendance-panel"><div className="training-attendance-heading"><div><strong>Assiduidade</strong><small>{marked} de {registrations.length} estados marcados · {present} presenças</small></div><span>{registrations.length ? Math.round((present / registrations.length) * 100) : 0}%</span></div>{registrations.length ? <div className="training-attendance-grid">{registrations.map((player) => <label key={player.id}><span>{player.shirt_number ? `#${player.shirt_number} · ` : ""}{player.athlete?.full_name ?? "Atleta"}</span><select value={attendanceMap[player.id] ?? "pending"} disabled={busyRegistration === player.id} onChange={(event) => onAttendance(session.id, player.id, event.target.value)}><option value="pending">Por marcar</option>{attendanceStates.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}</div> : <p className="training-empty-inline">Adiciona atletas ao plantel para registar a assiduidade.</p>}<EventAvailabilityEditor client={client} eventType="training" eventId={session.id} registrations={registrations} profileId={profileId} setNotice={setNotice} /></div>}
   </article>;
