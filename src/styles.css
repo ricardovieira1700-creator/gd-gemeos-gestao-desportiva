@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 20021)
+Total output lines: 1177
+
 :root {
   font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #212121;
@@ -556,8 +559,7 @@ body::before {
 
 .button { border-radius: 6px; }
 .button-primary { color: #111111; background: var(--lime); }
-.button-primary:hover { color: #111111; background: #d5d5d5; }
-.button-secondary { border-color: #393939; color: #e4e4e4; background: #191919; }
+.button-primary:hover { color:…21 tokens truncated…e4e4e4; background: #191919; }
 .button-secondary:hover { border-color: #616161; color: #f8f8f8; background: #1f1f1f; }
 .button-danger { border-color: #3e3e3e; color: #a9a9a9; background: #161616; }
 .button-danger:hover { border-color: #5e5e5e; background: #1b1b1b; }
@@ -1125,6 +1127,7 @@ html { scroll-behavior: smooth; }
 .board-color button { min-width: 34px; min-height: 34px; padding: 4px; }
 .tactical-board-canvas-wrap { overflow: hidden; border: 1px solid #111; background: #777; }
 .tactical-board-canvas { display: block; width: 100%; aspect-ratio: 5 / 3; touch-action: none; user-select: none; }
+.tactical-board-preview { display: block; width: min(100%, 560px); aspect-ratio: 5 / 3; margin: 10px 0; border: 1px solid #222; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .board-marker { cursor: grab; }
 .tactical-board-hint { color: #555; font-size: 11px; }
 .exercise-library-picker { display: grid; gap: 10px; padding: 14px; border: 1px solid #ddd; background: #f7f7f7; }
