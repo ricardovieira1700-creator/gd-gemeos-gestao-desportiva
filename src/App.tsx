@@ -14,6 +14,7 @@ import EvolutionView, { type EvolutionTeamSeason } from "./EvolutionView";
 import ClubManagementView from "./ClubManagementView";
 import SensitiveAccessView from "./SensitiveAccessView";
 import SensitiveStaffView from "./SensitiveStaffView";
+import TrainingPlanningView from "./TrainingPlanningView";
 
 type Profile = {
   id: string;
@@ -102,10 +103,11 @@ type SquadRecord = {
   is_captain: boolean;
 };
 
-type TabId = "home" | "plantel" | "agenda" | "jogos" | "evolucao" | "clube" | "staff";
+type TabId = "home" | "plantel" | "agenda" | "treinos" | "jogos" | "evolucao" | "clube" | "staff";
 
 const attendanceOptions = [
   { value: "present", label: "Presente" },
+  { value: "justified_absence", label: "Falta justificada" },
   { value: "conditioned", label: "Condicionado" },
   { value: "injured", label: "Lesionado" },
   { value: "disciplinary_absence", label: "Falta disciplinar" },
@@ -116,6 +118,7 @@ const tabs: { id: TabId; label: string; icon: string }[] = [
   { id: "home", label: "Início", icon: "⌂" },
   { id: "plantel", label: "Plantel", icon: "♟" },
   { id: "agenda", label: "Agenda", icon: "▦" },
+  { id: "treinos", label: "Treinos", icon: "▣" },
   { id: "jogos", label: "Jogos", icon: "◉" },
   { id: "evolucao", label: "Evolução", icon: "↗" },
   { id: "clube", label: "Sócios", icon: "♧" },
@@ -606,6 +609,15 @@ function ClubApp({
                   trainings={trainings}
                   matches={matches}
                   onCreated={refresh}
+                  setNotice={setNotice}
+                />
+              )}
+              {tab === "treinos" && (
+                <TrainingPlanningView
+                  client={client}
+                  profile={profile}
+                  teamSeason={teamSeason}
+                  registrations={registrations}
                   setNotice={setNotice}
                 />
               )}
