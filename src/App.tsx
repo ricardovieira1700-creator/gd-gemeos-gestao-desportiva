@@ -15,18 +15,15 @@ import { supabase } from "./lib/supabase";
 import EvolutionView, { type EvolutionTeamSeason } from "./EvolutionView";
 import ClubManagementView from "./ClubManagementView";
 import SensitiveAccessView from "./SensitiveAccessView";
-import SensitiveStaffView from "./SensitiveStaffView";
 import TrainingPlanningView from "./TrainingPlanningView";
 import EventAvailabilityEditor from "./EventAvailabilityEditor";
-import AthleteScheduleView from "./AthleteScheduleView";
 
 type Profile = {
   id: string;
   club_id: string;
   full_name: string;
-  role: "admin" | "coach" | "health_staff" | "wellbeing_staff" | "athlete";
+  role: "admin" | "coach";
   login_code: string;
-  athlete_id?: string | null;
 };
 type ClubProfile = Profile & { role: "admin" | "coach" };
 
@@ -278,7 +275,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       };
       const { data: profileData, error: profileError } = await client
         .from("profiles")
-        .select("id, club_id, full_name, role, login_code, athlete_id")
+        .select("id, club_id, full_name, role, login_code")
         .eq("id", session.user.id)
         .maybeSingle();
       if (profileError || !profileData) {
@@ -291,42 +288,11 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       }
 
       const currentProfile = profileData as Profile;
-      if (currentProfile.role === "athlete") {
-        if (active) {
-          setProfile(currentProfile);
-          setTeamSeasons([]);
-          setOfflineContext(false);
-          setLoading(false);
-        }
-        return;
-      }
-      let sensitiveTeamSeasonIds: string[] | null = null;
-      if (currentProfile.role === "health_staff" || currentProfile.role === "wellbeing_staff") {
-        const domain = currentProfile.role === "health_staff" ? "health" : "wellbeing";
-        const { data: accessData, error: accessError } = await client
-          .from("sensitive_access_assignments")
-          .select("team_season_id")
-          .eq("profile_id", session.user.id)
-          .eq("domain", domain);
-        if (accessError) {
-          if (active) {
-            setError("Não foi possível validar os acessos profissionais desta conta.");
-            setLoading(false);
-          }
-          return;
-        }
-        sensitiveTeamSeasonIds = (accessData ?? []).map((item: { team_season_id: string }) => item.team_season_id);
-      }
-
       const teamQuery = client
         .from("team_seasons")
         .select("id, team_id, season_id, teams(name, category), seasons(name, starts_on, ends_on)")
         .order("created_at");
-      const { data: teamData, error: teamError } = sensitiveTeamSeasonIds === null
-        ? await teamQuery
-        : sensitiveTeamSeasonIds.length === 0
-          ? { data: [], error: null }
-          : await teamQuery.in("id", sensitiveTeamSeasonIds);
+      const { data: teamData, error: teamError } = await teamQuery;
       if (teamError) {
         if (restoreCachedContext()) return;
         if (active) {
@@ -392,18 +358,13 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       </main>
     );
   }
-  if (profile.role === "athlete") {
-    return <AthleteScheduleView client={client} profileId={profile.id} fullName={profile.full_name} />;
-  }
   if (teamSeasons.length === 0) {
     return (
       <main className="center-state">
         <div className="message-card">
           <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
           <h1>Sem equipa atribuída</h1>
-          <p>{profile.role === "health_staff" || profile.role === "wellbeing_staff"
-            ? "A direção ainda não atribuiu a esta conta acesso profissional a uma equipa."
-            : "A direção ainda não associou esta conta a uma equipa nesta época."}</p>
+          <p>A direção ainda não associou esta conta a uma equipa nesta época.</p>
           <button className="button button-secondary" onClick={() => void client.auth.signOut()}>
             Terminar sessão
           </button>
@@ -412,9 +373,6 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     );
   }
 
-  if (profile.role === "health_staff" || profile.role === "wellbeing_staff") {
-    return <SensitiveStaffView client={client} profile={profile as Profile & { role: "health_staff" | "wellbeing_staff" }} teamSeasons={teamSeasons} />;
-  }
   const activeTeam = teamSeasons.find((item) => item.id === selectedTeamSeasonId) ?? teamSeasons[0];
   return (
     <ClubApp

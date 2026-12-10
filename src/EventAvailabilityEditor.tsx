@@ -41,8 +41,8 @@ export default function EventAvailabilityEditor({ client, eventType, eventId, re
       if (lookupError) { setBusyId(""); setToast("Não foi possível verificar a confirmação atual."); return; }
       const responseNote = values[registrationId]?.note.trim() || null;
       result = existing
-        ? await client.from("event_availability").update({ status: value, response_note: responseNote, response_source: "staff", recorded_by: profileId, updated_at: new Date().toISOString() }).eq("id", existing.id)
-        : await client.from("event_availability").insert({ [eventColumn]: eventId, registration_id: registrationId, status: value, response_note: responseNote, response_source: "staff", recorded_by: profileId });
+        ? await client.from("event_availability").update({ status: value, response_note: responseNote, recorded_by: profileId, updated_at: new Date().toISOString() }).eq("id", existing.id)
+        : await client.from("event_availability").insert({ [eventColumn]: eventId, registration_id: registrationId, status: value, response_note: responseNote, recorded_by: profileId });
     }
     setBusyId("");
     if (result.error) { setToast("Não foi possível guardar a disponibilidade. Atualiza a página e tenta novamente."); return; }
@@ -60,7 +60,7 @@ export default function EventAvailabilityEditor({ client, eventType, eventId, re
     const current = values[registrationId];
     if (!current) { setToast("Escolhe primeiro um estado de disponibilidade."); return; }
     setBusyId(registrationId);
-    const { error } = await client.from("event_availability").update({ response_note: current.note.trim() || null, response_source: "staff", recorded_by: profileId, updated_at: new Date().toISOString() }).eq(eventColumn, eventId).eq("registration_id", registrationId);
+    const { error } = await client.from("event_availability").update({ response_note: current.note.trim() || null, recorded_by: profileId, updated_at: new Date().toISOString() }).eq(eventColumn, eventId).eq("registration_id", registrationId);
     setBusyId("");
     if (error) { setToast("Não foi possível guardar a justificação."); return; }
     setToast("Justificação guardada.");

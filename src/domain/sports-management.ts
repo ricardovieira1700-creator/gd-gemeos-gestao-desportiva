@@ -1,5 +1,5 @@
 /** Shared contracts for the sports-management modules. Persisted IDs are UUIDs. */
-export type AppRole = "admin" | "coach" | "health_staff" | "wellbeing_staff" | "athlete";
+export type AppRole = "admin" | "coach";
 export type RSVPStatus = "available" | "unavailable" | "maybe";
 export type EventKind = "training" | "match";
 export type AthleteHealthStatus = "fit" | "restricted" | "injured";
@@ -61,7 +61,6 @@ export interface EventAvailability {
   registrationId: string;
   status: RSVPStatus;
   responseNote: string | null;
-  responseSource: "staff" | "athlete";
   recordedBy: string;
   updatedAt: string;
 }

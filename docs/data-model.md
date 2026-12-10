@@ -6,13 +6,12 @@ Os contratos TypeScript partilhados estão em `src/domain/sports-management.ts`.
 
 | Entidade | Campos e relações principais | Finalidade |
 | --- | --- | --- |
-| `profiles` | `id`, `club_id`, `role`, `athlete_id?` | Acrescenta o perfil `athlete`, ligado a um atleta do mesmo clube. A ligação é única por atleta. |
+| `profiles` | `id`, `club_id`, `role` | Só existem perfis de direção (`admin`) e treinadores (`coach`). Os atletas não têm contas nem sessão de acesso. |
 | `training_sessions` | `team_season_id`, `title`, `starts_at`, `ends_at`, `venue`, `meeting_point`, `arrival_at`, `equipment_note`, `materials[]` | Evento de treino, incluindo concentração, ponto de encontro e material. |
 | `matches` | `team_season_id`, `opponent`, `is_home`, `kickoff_at`, `venue`, `meeting_point`, `arrival_at`, `equipment_note`, `status`, resultado | Evento de jogo e instruções para a convocatória. |
-| `event_availability` | `training_session_id?`, `match_id?`, `registration_id`, `status`, `response_note?`, `response_source`, `recorded_by`, `updated_at` | Uma resposta por atleta e evento: confirmado, ausente ou em dúvida, com justificação opcional. Apenas um dos IDs de evento é preenchido. |
+| `event_availability` | `training_session_id?`, `match_id?`, `registration_id`, `status`, `response_note?`, `recorded_by`, `updated_at` | A direção ou o treinador regista uma resposta por atleta e evento: confirmado, ausente ou em dúvida, com justificação opcional. Apenas um dos IDs de evento é preenchido. |
 | `match_squad` | `match_id`, `registration_id`, `squad_role`, `is_captain` | Convocados, titulares, suplentes e capitão. Já existente no projeto. |
 | `attendance` | `training_session_id`, `registration_id`, `status` | Presença real no treino, registada pela equipa técnica, separada do RSVP. Já existente no projeto. |
-| `athlete_schedule` | vista de leitura limitada aos eventos das inscrições ativas do próprio perfil | Evita dar ao atleta acesso às notas internas e ao restante plantel. |
 
 ## Contratos preparados para as fases seguintes
 
@@ -22,4 +21,4 @@ Os contratos TypeScript partilhados estão em `src/domain/sports-management.ts`.
 
 ## Acesso
 
-Administração e treinadores mantêm a gestão dos eventos, respostas e convocatórias. Um perfil de atleta lê apenas a sua agenda e as suas próprias respostas e só pode criar ou alterar o próprio RSVP. A vista da agenda não expõe o planeamento interno do treino nem dados clínicos, financeiros ou de outros atletas.
+Apenas direção e treinadores entram na aplicação. Gerem o plantel, eventos, presenças e convocatórias; os atletas permanecem como registos desportivos internos sem login, vista própria ou permissões de acesso.
