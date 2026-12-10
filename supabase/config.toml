@@ -1,0 +1,8 @@
+project_id = "gd-gemeos"
+
+[db]
+port = 54322
+shadow_port = 54320
+
+[functions.login-with-club-code]
+verify_jwt = false

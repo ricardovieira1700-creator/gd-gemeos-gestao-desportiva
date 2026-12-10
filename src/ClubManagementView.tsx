@@ -1,0 +1,384 @@
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { EvolutionTeamSeason } from "./EvolutionView";
+
+type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
+type Member = { id: string; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; active: boolean };
+type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string };
+type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
+type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; team_season_id: string | null; active_only: boolean; created_at: string };
+
+const memberTypes: { value: MemberType; label: string }[] = [
+  { value: "associate", label: "Sócio" }, { value: "athlete", label: "Atleta" },
+  { value: "guardian", label: "Encarregado de educação" }, { value: "coach", label: "Treinador" }, { value: "other", label: "Outro" },
+];
+const paymentMethods = [
+  { value: "cash", label: "Dinheiro" }, { value: "transfer", label: "Transferência" },
+  { value: "mbway", label: "MB WAY" }, { value: "other", label: "Outro" },
+];
+
+export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated }: {
+  client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
+  onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
+}) {
+  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao">("equipas");
+  const [members, setMembers] = useState<Member[]>([]);
+  const [dues, setDues] = useState<Due[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [communications, setCommunications] = useState<Communication[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [reloadCounter, setReloadCounter] = useState(0);
+
+  const [teamName, setTeamName] = useState("");
+  const [teamCategory, setTeamCategory] = useState("");
+  const [teamSeasonId, setTeamSeasonId] = useState("");
+
+  const [memberName, setMemberName] = useState("");
+  const [memberType, setMemberType] = useState<MemberType>("associate");
+  const [memberEmail, setMemberEmail] = useState("");
+  const [memberPhone, setMemberPhone] = useState("");
+  const [memberTeamSeason, setMemberTeamSeason] = useState("");
+
+  const [dueMember, setDueMember] = useState("");
+  const [dueSeason, setDueSeason] = useState("");
+  const [dueDescription, setDueDescription] = useState("Quota");
+  const [dueAmount, setDueAmount] = useState("");
+  const [dueDate, setDueDate] = useState("");
+
+  const [paymentDue, setPaymentDue] = useState("");
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(localDate());
+  const [paymentMethod, setPaymentMethod] = useState("transfer");
+  const [paymentReference, setPaymentReference] = useState("");
+
+  const [communicationTitle, setCommunicationTitle] = useState("");
+  const [communicationBody, setCommunicationBody] = useState("");
+  const [audienceType, setAudienceType] = useState<MemberType | "">("");
+  const [audienceTeamSeason, setAudienceTeamSeason] = useState("");
+  const [activeOnly, setActiveOnly] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setMessage("");
+      const [memberResult, dueResult, paymentResult, communicationResult] = await Promise.all([
+        client.from("club_members").select("id, full_name, member_type, email, phone, team_season_id, active")
+          .eq("club_id", clubId).order("full_name"),
+        client.from("membership_dues").select("id, member_id, season_id, description, amount, due_date")
+          .eq("club_id", clubId).order("due_date", { ascending: false }),
+        client.from("member_payments").select("id, membership_due_id, amount, paid_at, method, reference")
+          .eq("club_id", clubId).order("paid_at", { ascending: false }),
+        client.from("club_communications").select("id, title, body, audience_member_type, team_season_id, active_only, created_at")
+          .eq("club_id", clubId).order("created_at", { ascending: false }),
+      ]);
+      if (!active) return;
+      if (memberResult.error || dueResult.error || paymentResult.error || communicationResult.error) {
+        setMessage("Não foi possível carregar todos os dados de sócios e finanças. Confirma as permissões e tenta novamente.");
+      }
+      setMembers((memberResult.data ?? []) as Member[]);
+      setDues(((dueResult.data ?? []) as Due[]).map((due) => ({ ...due, amount: Number(due.amount) })));
+      setPayments(((paymentResult.data ?? []) as Payment[]).map((payment) => ({ ...payment, amount: Number(payment.amount) })));
+      setCommunications((communicationResult.data ?? []) as Communication[]);
+      setLoading(false);
+    }
+    void load();
+    return () => { active = false; };
+  }, [client, clubId, reloadCounter]);
+
+  const paymentsByDue = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const payment of payments) totals.set(payment.membership_due_id, (totals.get(payment.membership_due_id) ?? 0) + payment.amount);
+    return totals;
+  }, [payments]);
+  const seasonOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return teamSeasons.flatMap((item) => {
+      if (seen.has(item.season_id)) return [];
+      seen.add(item.season_id);
+      return [{ id: item.season_id, name: item.seasons?.name ?? "Época" }];
+    }).sort((a, b) => b.name.localeCompare(a.name));
+  }, [teamSeasons]);
+  const selectedPaymentDue = dues.find((due) => due.id === paymentDue);
+  const selectedPaymentBalance = selectedPaymentDue ? Math.max(0, selectedPaymentDue.amount - (paymentsByDue.get(selectedPaymentDue.id) ?? 0)) : 0;
+  const paymentDueOptions = dues.filter((due) => due.amount - (paymentsByDue.get(due.id) ?? 0) > 0);
+  const targetMembers = useMemo(() => members.filter((member) => {
+    if (activeOnly && !member.active) return false;
+    if (audienceType && member.member_type !== audienceType) return false;
+    if (audienceTeamSeason && member.team_season_id !== audienceTeamSeason) return false;
+    return true;
+  }), [members, activeOnly, audienceType, audienceTeamSeason]);
+
+  async function addTeam(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = teamName.trim();
+    const category = teamCategory.trim();
+    if (!name || !category) { setMessage("Preenche o nome e o escalão da equipa."); return; }
+    const season = teamSeasons.find((item) => item.season_id === teamSeasonId);
+    if (!season) { setMessage("Seleciona uma época válida para a nova equipa."); return; }
+    setBusy(true); setMessage("");
+
+    const { data: team, error: teamError } = await client.from("teams")
+      .insert({ club_id: clubId, name, category })
+      .select("id, name")
+      .single();
+    if (teamError || !team) {
+      setBusy(false);
+      setMessage("Não foi possível criar a equipa. Confirma se já existe uma equipa com esse nome.");
+      return;
+    }
+
+    const { data: teamSeason, error: teamSeasonError } = await client.from("team_seasons")
+      .insert({ team_id: team.id, season_id: teamSeasonId })
+      .select("id, team_id, season_id")
+      .single();
+    if (teamSeasonError || !teamSeason) {
+      await client.from("teams").delete().eq("id", team.id);
+      setBusy(false);
+      setMessage("A equipa foi criada, mas não foi possível associá-la à época. Tenta novamente.");
+      return;
+    }
+
+    const created: EvolutionTeamSeason = {
+      id: teamSeason.id,
+      team_id: teamSeason.team_id,
+      season_id: teamSeason.season_id,
+      teams: { name: team.name, category },
+      seasons: season.seasons,
+    };
+    onTeamSeasonCreated(created);
+    setTeamName(""); setTeamCategory("");
+    setBusy(false);
+    setMessage(`${name} foi criada e associada à época ${season.seasons?.name ?? "selecionada"}.`);
+  }
+
+  async function addMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setMessage("");
+    const { error } = await client.from("club_members").insert({
+      club_id: clubId, full_name: memberName.trim(), member_type: memberType,
+      email: memberEmail.trim() || null, phone: memberPhone.trim() || null,
+      team_season_id: memberTeamSeason || null,
+    });
+    setBusy(false);
+    if (error) { setMessage("Não foi possível guardar o sócio. Confirma os dados e tenta novamente."); return; }
+    setMemberName(""); setMemberEmail(""); setMemberPhone(""); setMemberTeamSeason("");
+    setMessage("Sócio registado."); setReloadCounter((value) => value + 1);
+  }
+
+  async function toggleMember(member: Member) {
+    const { error } = await client.from("club_members").update({ active: !member.active }).eq("id", member.id);
+    if (error) { setMessage("Não foi possível atualizar o estado do sócio."); return; }
+    setMembers((current) => current.map((item) => item.id === member.id ? { ...item, active: !member.active } : item));
+    setMessage(member.active ? "Sócio marcado como inativo." : "Sócio reativado.");
+  }
+
+  async function addDue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setMessage("");
+    const { error } = await client.from("membership_dues").insert({
+      club_id: clubId, member_id: dueMember, season_id: dueSeason || null,
+      description: dueDescription.trim(), amount: Number(dueAmount), due_date: dueDate, created_by: profileId,
+    });
+    setBusy(false);
+    if (error) { setMessage("Não foi possível criar a quota. Confirma o valor e a data."); return; }
+    setDueDescription("Quota"); setDueAmount(""); setDueDate("");
+    setMessage("Quota registada."); setReloadCounter((value) => value + 1);
+  }
+
+  async function recordPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedPaymentDue) return;
+    setBusy(true); setMessage("");
+    const { error } = await client.from("member_payments").insert({
+      club_id: clubId, membership_due_id: selectedPaymentDue.id, amount: Number(paymentAmount),
+      paid_at: paymentDate, method: paymentMethod, reference: paymentReference.trim() || null, received_by: profileId,
+    });
+    setBusy(false);
+    if (error) { setMessage("Não foi possível registar o pagamento. Confirma o valor em dívida e tenta novamente."); return; }
+    setPaymentDue(""); setPaymentAmount(""); setPaymentDate(localDate()); setPaymentReference("");
+    setMessage("Pagamento registado."); setReloadCounter((value) => value + 1);
+  }
+
+  async function saveCommunication(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setMessage("");
+    const { error } = await client.from("club_communications").insert({
+      club_id: clubId, title: communicationTitle.trim(), body: communicationBody.trim(),
+      audience_member_type: audienceType || null, team_season_id: audienceTeamSeason || null,
+      active_only: activeOnly, status: "draft", created_by: profileId,
+    });
+    setBusy(false);
+    if (error) { setMessage("Não foi possível guardar o rascunho da comunicação."); return; }
+    const count = targetMembers.length;
+    setCommunicationTitle(""); setCommunicationBody("");
+    setMessage(`Rascunho guardado para uma audiência prevista de ${count} ${count === 1 ? "destinatário" : "destinatários"}.`);
+    setReloadCounter((value) => value + 1);
+  }
+
+  return (
+    <div className="page-stack">
+      <div className="page-title-row"><div><p className="eyebrow">Direção · Gestão do clube</p><h1>Gestão do clube</h1><p className="muted">Equipas, sócios, quotas, pagamentos e comunicações.</p></div></div>
+      {message && <div className="notice-banner" role="status">{message}</div>}
+      <div className="segmented-control evolution-tabs club-tabs" role="tablist" aria-label="Áreas de gestão do clube">
+        <button type="button" className={section === "equipas" ? "selected" : ""} onClick={() => setSection("equipas")}>Equipas</button>
+        <button type="button" className={section === "socios" ? "selected" : ""} onClick={() => setSection("socios")}>Sócios</button>
+        <button type="button" className={section === "quotas" ? "selected" : ""} onClick={() => setSection("quotas")}>Quotas</button>
+        <button type="button" className={section === "pagamentos" ? "selected" : ""} onClick={() => setSection("pagamentos")}>Pagamentos</button>
+        <button type="button" className={section === "comunicacao" ? "selected" : ""} onClick={() => setSection("comunicacao")}>Comunicação</button>
+      </div>
+      {loading ? <div className="center-inline"><span className="loader" />A carregar sócios e finanças…</div> : (
+        <>
+          {section === "equipas" && (
+            <div className="page-stack">
+              <form className="panel form-panel" onSubmit={(event) => void addTeam(event)}>
+                <div className="panel-heading"><div><p className="eyebrow">Nova equipa</p><h2>Adicionar equipa ao clube</h2></div></div>
+                <div className="form-grid">
+                  <label className="field-wide">Nome da equipa<input value={teamName} onChange={(event) => setTeamName(event.target.value)} required maxLength={80} placeholder="Ex.: Sub-19" /></label>
+                  <label>Escalão ou categoria<input value={teamCategory} onChange={(event) => setTeamCategory(event.target.value)} required maxLength={50} placeholder="Ex.: Juniores" /></label>
+                  <label>Época<select value={teamSeasonId} onChange={(event) => setTeamSeasonId(event.target.value)} required><option value="">Seleciona uma época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label>
+                </div>
+                <p className="privacy-hint">A equipa fica com o seu plantel, agenda, jogos e planeamento separados. Depois podes associar-lhe treinadores na área “Equipa técnica”.</p>
+                <button className="button button-primary" disabled={busy || seasonOptions.length === 0}>{busy ? "A criar…" : "Criar equipa"}</button>
+                {seasonOptions.length === 0 && <p className="privacy-hint">Cria primeiro uma época na área Evolução para poderes adicionar uma equipa.</p>}
+              </form>
+              <section className="panel form-panel table-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Equipas registadas</p><h2>Equipas e épocas</h2></div><span className="count-pill">{teamSeasons.length}</span></div>
+                {teamSeasons.length === 0 ? <EmptyState title="Ainda sem equipas" detail="As equipas associadas a uma época vão aparecer aqui." /> : (
+                  <div className="club-due-list">{teamSeasons.map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><strong>{item.teams?.name ?? "Equipa"}</strong><small>{[item.teams?.category, item.seasons?.name].filter(Boolean).join(" · ") || "Época"}{item.seasons?.starts_on ? ` · ${formatDate(item.seasons.starts_on)} – ${formatDate(item.seasons.ends_on)}` : ""}</small></div></article>)}</div>
+                )}
+              </section>
+            </div>
+          )}
+          {section === "socios" && (
+            <div className="page-stack">
+              <form className="panel form-panel" onSubmit={(event) => void addMember(event)}>
+                <div className="panel-heading"><div><p className="eyebrow">Novo registo</p><h2>Adicionar sócio</h2></div></div>
+                <div className="form-grid">
+                  <label className="field-wide">Nome completo<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required maxLength={120} /></label>
+                  <label>Tipo<select value={memberType} onChange={(event) => setMemberType(event.target.value as MemberType)}>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+                  <label>Equipa e época<select value={memberTeamSeason} onChange={(event) => setMemberTeamSeason(event.target.value)}><option value="">Sem equipa associada</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}</select></label>
+                  <label>Email<input type="email" autoComplete="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} maxLength={254} /></label>
+                  <label>Telefone<input type="tel" autoComplete="tel" value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} maxLength={40} /></label>
+                </div>
+                <p className="privacy-hint">Guarda apenas contactos necessários para a gestão do clube. Não introduzas dados médicos ou de menores sem autorização adequada.</p>
+                <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar sócio"}</button>
+              </form>
+              <section className="panel form-panel table-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Diretório</p><h2>Sócios registados</h2></div><span className="count-pill">{members.length}</span></div>
+                {members.length === 0 ? <EmptyState title="Ainda sem sócios registados" detail="Adiciona os primeiros sócios e contactos do clube." /> : (
+                  <div className="club-member-list">{members.map((member) => (
+                    <article className="club-member-row" key={member.id}>
+                      <span className="shirt-number">{member.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
+                      <div className="club-member-copy"><strong>{member.full_name}</strong><small>{typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}</small></div>
+                      <span className={member.active ? "season-open-pill" : "member-inactive-pill"}>{member.active ? "Ativo" : "Inativo"}</span>
+                      <button type="button" className="button button-secondary button-small" onClick={() => void toggleMember(member)}>{member.active ? "Desativar" : "Reativar"}</button>
+                    </article>
+                  ))}</div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {section === "quotas" && (
+            <div className="page-stack">
+              <form className="panel form-panel" onSubmit={(event) => void addDue(event)}>
+                <div className="panel-heading"><div><p className="eyebrow">Contas a receber</p><h2>Registar quota</h2></div></div>
+                <div className="form-grid">
+                  <label className="field-wide">Sócio<select value={dueMember} onChange={(event) => setDueMember(event.target.value)} required><option value="">Seleciona um sócio</option>{members.map((member) => <option key={member.id} value={member.id}>{member.full_name}{!member.active ? " · Inativo" : ""}</option>)}</select></label>
+                  <label>Descrição<input value={dueDescription} onChange={(event) => setDueDescription(event.target.value)} required maxLength={100} placeholder="Quota mensal" /></label>
+                  <label>Época<select value={dueSeason} onChange={(event) => setDueSeason(event.target.value)}><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label>
+                  <label>Valor (€)<input type="number" min="0.01" step="0.01" inputMode="decimal" value={dueAmount} onChange={(event) => setDueAmount(event.target.value)} required /></label>
+                  <label>Data limite<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} required /></label>
+                </div>
+                <button className="button button-primary" disabled={busy || members.length === 0}>{busy ? "A guardar…" : "Registar quota"}</button>
+              </form>
+              <section className="panel form-panel table-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Estado das quotas</p><h2>Quotas emitidas</h2></div><span className="count-pill">{dues.length}</span></div>
+                {dues.length === 0 ? <EmptyState title="Ainda sem quotas" detail="Regista uma quota para começar a acompanhar valores pagos e em dívida." /> : (
+                  <div className="club-due-list">{dues.map((due) => {
+                    const member = members.find((item) => item.id === due.member_id);
+                    const paid = paymentsByDue.get(due.id) ?? 0;
+                    const balance = Math.max(0, due.amount - paid);
+                    const status = balance <= 0 ? "Paga" : paid > 0 ? "Parcial" : due.due_date < localDate() ? "Vencida" : "Pendente";
+                    return <article className="club-due-row" key={due.id}><div className="club-member-copy"><strong>{member?.full_name ?? "Sócio"} · {due.description}</strong><small>{due.season_id ? seasonOptions.find((season) => season.id === due.season_id)?.name ?? "Época" : "Sem época"} · Limite: {formatDate(due.due_date)}</small><small>Valor {formatMoney(due.amount)} · Pago {formatMoney(paid)} · Em dívida {formatMoney(balance)}</small></div><span className={balance === 0 ? "season-open-pill" : status === "Vencida" ? "member-overdue-pill" : "member-inactive-pill"}>{status}</span></article>;
+                  })}</div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {section === "pagamentos" && (
+            <div className="page-stack">
+              <form className="panel form-panel" onSubmit={(event) => void recordPayment(event)}>
+                <div className="panel-heading"><div><p className="eyebrow">Recebimentos</p><h2>Registar pagamento</h2></div></div>
+                <div className="form-grid">
+                  <label className="field-wide">Quota<select value={paymentDue} onChange={(event) => { const id = event.target.value; setPaymentDue(id); const due = dues.find((item) => item.id === id); if (due) setPaymentAmount(Math.max(0, due.amount - (paymentsByDue.get(id) ?? 0)).toFixed(2)); }} required><option value="">Seleciona uma quota por pagar</option>{paymentDueOptions.map((due) => <option key={due.id} value={due.id}>{members.find((member) => member.id === due.member_id)?.full_name ?? "Sócio"} · {due.description} · em dívida {formatMoney(Math.max(0, due.amount - (paymentsByDue.get(due.id) ?? 0)))}</option>)}</select></label>
+                  <label>Valor recebido (€)<input type="number" min="0.01" max={selectedPaymentBalance || undefined} step="0.01" inputMode="decimal" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} required /></label>
+                  <label>Data<input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} required /></label>
+                  <label>Meio de pagamento<select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>{paymentMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}</select></label>
+                  <label>Referência<input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} maxLength={120} placeholder="Opcional" /></label>
+                </div>
+                <p className="privacy-hint">Os pagamentos ficam registados para consulta. O valor não pode exceder o saldo da quota.</p>
+                <button className="button button-primary" disabled={busy || paymentDueOptions.length === 0}>{busy ? "A registar…" : "Registar pagamento"}</button>
+                {paymentDueOptions.length === 0 && <p className="privacy-hint">Não há quotas com saldo em dívida.</p>}
+              </form>
+              <section className="panel form-panel table-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Histórico financeiro</p><h2>Pagamentos registados</h2></div><span className="count-pill">{payments.length}</span></div>
+                {payments.length === 0 ? <EmptyState title="Ainda sem pagamentos" detail="Os pagamentos recebidos aparecem aqui com a respetiva quota e referência." /> : (
+                  <div className="club-due-list">{payments.map((payment) => {
+                    const due = dues.find((item) => item.id === payment.membership_due_id);
+                    const member = due ? members.find((item) => item.id === due.member_id) : null;
+                    return <article className="club-due-row" key={payment.id}><div className="club-member-copy"><strong>{member?.full_name ?? "Sócio"} · {formatMoney(payment.amount)}</strong><small>{due?.description ?? "Quota"} · {formatDate(payment.paid_at)} · {methodLabel(payment.method)}</small>{payment.reference && <small>Referência: {payment.reference}</small>}</div></article>;
+                  })}</div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {section === "comunicacao" && (
+            <div className="page-stack">
+              <form className="panel form-panel" onSubmit={(event) => void saveCommunication(event)}>
+                <div className="panel-heading"><div><p className="eyebrow">Comunicação segmentada</p><h2>Novo rascunho</h2></div><span className="count-pill">{targetMembers.length} destinatários</span></div>
+                <div className="form-grid">
+                  <label className="field-wide">Assunto<input value={communicationTitle} onChange={(event) => setCommunicationTitle(event.target.value)} required maxLength={140} /></label>
+                  <label>Tipo de sócio<select value={audienceType} onChange={(event) => setAudienceType(event.target.value as MemberType | "")}><option value="">Todos os tipos</option>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+                  <label>Equipa e época<select value={audienceTeamSeason} onChange={(event) => setAudienceTeamSeason(event.target.value)}><option value="">Todas as equipas</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}</select></label>
+                  <label className="field-wide">Mensagem<textarea value={communicationBody} onChange={(event) => setCommunicationBody(event.target.value)} required rows={6} maxLength={5000} /></label>
+                  <label className="checkbox-field field-wide"><input type="checkbox" checked={activeOnly} onChange={(event) => setActiveOnly(event.target.checked)} />Incluir apenas sócios ativos</label>
+                </div>
+                <p className="privacy-hint">O rascunho guarda o segmento e a mensagem. O envio por email, SMS ou WhatsApp ainda não está ligado.</p>
+                <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar rascunho"}</button>
+              </form>
+              <section className="panel form-panel table-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Mensagens preparadas</p><h2>Rascunhos guardados</h2></div><span className="count-pill">{communications.length}</span></div>
+                {communications.length === 0 ? <EmptyState title="Ainda sem rascunhos" detail="As mensagens guardadas e os respetivos segmentos aparecem aqui." /> : (
+                  <div className="club-due-list">{communications.map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><span className="event-type">Rascunho · {typeLabel(item.audience_member_type)}{item.active_only ? " · só ativos" : " · inclui inativos"}{item.team_season_id ? ` · ${teamLabel(teamSeasons, item.team_season_id)}` : " · todas as equipas"}</span><strong>{item.title}</strong><small>{item.body}</small><small>Criado em {formatDate(item.created_at.slice(0, 10))}</small></div></article>)}</div>
+                )}
+              </section>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function EmptyState({ title, detail }: { title: string; detail: string }) {
+  return <div className="empty-state"><span className="empty-mark">＋</span><strong>{title}</strong><p>{detail}</p></div>;
+}
+function typeLabel(value: string | null) { return memberTypes.find((type) => type.value === value)?.label ?? "Todos os tipos"; }
+function methodLabel(value: string) { return paymentMethods.find((method) => method.value === value)?.label ?? "Outro"; }
+function teamLabel(teamSeasons: EvolutionTeamSeason[], id: string) {
+  const team = teamSeasons.find((item) => item.id === id);
+  return team ? `${team.teams?.name ?? "Equipa"} · ${team.seasons?.name ?? "Época"}` : "Equipa";
+}
+function localDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  return `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}-${parts.find((part) => part.type === "day")?.value}`;
+}
+function formatDate(value: string) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "short", year: "numeric", timeZone: "Europe/Lisbon" }).format(new Date(value + (value.length === 10 ? "T12:00:00" : ""))).replace(".", "");
+}
+function formatMoney(value: number) { return new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(value); }
