@@ -1325,3 +1325,73 @@ html { scroll-behavior: smooth; }
   .athlete-development-list .text-button { grid-column: 2; justify-self: start; }
   .athlete-profile-tabs button { min-width: 0; padding-inline: 8px; }
 }
+
+.club-operations { color: #ececec; }
+.ops-tabs { display: flex; gap: 5px; max-width: 100%; overflow-x: auto; padding: 4px; border: 1px solid #2a2a2a; background: #101010; scrollbar-width: thin; }
+.ops-tabs button { display: inline-flex; min-height: 34px; flex: 0 0 auto; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid transparent; color: #999; background: transparent; font-size: 9px; font-weight: 700; }
+.ops-tabs button.selected { border-color: #444; color: #fff; background: #242424; }
+.ops-tabs button span { display: grid; min-width: 18px; height: 18px; place-items: center; border-radius: 50%; color: #111; background: #f0f0f0; font-size: 8px; }
+.ops-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.ops-summary-card { display: grid; min-height: 105px; align-content: space-between; gap: 10px; padding: 14px; border: 1px solid #303030; color: inherit; background: repeating-linear-gradient(135deg, #151515 0, #151515 9px, #181818 9px, #181818 11px); text-align: left; }
+.ops-summary-card small, .ops-summary-card span { color: #999; font-size: 9px; }
+.ops-summary-card.clickable { width: 100%; cursor: pointer; font-family: inherit; }
+.ops-summary-card strong { color: #f5f5f5; font-family: Impact, "Arial Narrow", sans-serif; font-size: 24px; font-weight: 500; letter-spacing: .02em; }
+.ops-summary-card.clickable { cursor: pointer; }
+.ops-overview-columns, .ops-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ops-alert-list, .ops-list { display: grid; gap: 7px; }
+.ops-alert-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 11px; border: 1px solid #303030; background: #111; }
+.ops-alert-row.urgent { border-color: #68403f; }
+.ops-alert-mark { display: grid; width: 23px; height: 23px; place-items: center; border: 1px solid #484848; color: #eee; font-size: 11px; }
+.ops-alert-row.urgent .ops-alert-mark { border-color: #95463e; color: #ff958d; }
+.ops-alert-row > div, .ops-list-main { display: grid; min-width: 0; gap: 4px; }
+.ops-alert-row strong, .ops-list-main strong { color: #eee; font-size: 10px; }
+.ops-alert-row small, .ops-list-main small, .ops-alert-date { color: #929292; font-size: 9px; line-height: 1.4; }
+.ops-compact-row { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid #2c2c2c; }
+.ops-compact-row strong { color: #eee; font-size: 10px; }
+.ops-compact-row span { color: #999; font-size: 9px; }
+.ops-disclaimer, .ops-form-grid .field-help, .field-help { color: #858585; font-size: 9px; line-height: 1.5; }
+.ops-list-card { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 11px 12px; border: 1px solid #2c2c2c; background: #111; }
+.ops-list-main { flex: 1; }
+.ops-list-main .eyebrow { margin: 0; color: #929292; font-size: 8px; }
+.ops-list-card select, .inventory-adjust input { min-height: 33px; border: 1px solid #383838; color: #eee; background: #101010; font-size: 9px; }
+.ops-list-compact { margin-top: 14px; }
+.ops-empty { display: grid; min-height: 100px; align-content: center; justify-items: center; gap: 7px; padding: 17px; color: #eee; text-align: center; }
+.ops-empty strong { font-size: 10px; }
+.ops-empty span { max-width: 380px; color: #969696; font-size: 9px; line-height: 1.5; }
+.ops-table-wrap { width: 100%; overflow-x: auto; }
+.ops-table { width: 100%; border-collapse: collapse; color: #d7d7d7; font-size: 9px; white-space: nowrap; }
+.ops-table th, .ops-table td { padding: 10px 9px; border-bottom: 1px solid #292929; text-align: left; }
+.ops-table th { color: #858585; font-size: 8px; letter-spacing: .04em; text-transform: uppercase; }
+.ops-status { display: inline-flex; padding: 4px 7px; border: 1px solid #3c3c3c; color: #aaa; font-size: 8px; }
+.ops-status.good { border-color: #43513d; color: #c8d8ba; }
+.ops-status.warn { border-color: #695b3a; color: #e6d294; }
+.inventory-quantity { display: grid; justify-items: center; min-width: 44px; }
+.inventory-quantity strong { color: #fff; font-size: 19px; }
+.inventory-quantity small { color: #888; font-size: 8px; }
+.ops-movement { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid #444; color: #ddd; font-size: 11px; font-weight: 800; }
+.ops-movement.positive { color: #d3e1c4; border-color: #44543d; }
+.ops-movement.negative { color: #ffafa8; border-color: #68403f; }
+.inventory-adjust { display: grid; grid-template-columns: 65px minmax(110px, 1fr) auto; gap: 5px; }
+.inventory-adjust input { width: 100%; padding: 0 7px; }
+.ops-cert-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ops-cert-summary article { display: grid; gap: 7px; padding: 15px; border: 1px solid #303030; background: #141414; }
+.ops-cert-summary article > strong { color: #fff; font-size: 24px; }
+.ops-cert-summary article > small, .ops-cert-summary article > span { color: #929292; font-size: 9px; }
+.profile-expired { color: #ff9188 !important; }
+.payment-link-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 5px; }
+
+@media (max-width: 700px) {
+  .ops-tabs { margin-inline: -2px; }
+  .ops-tabs button { min-height: 32px; padding-inline: 9px; }
+  .ops-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .ops-summary-card { min-height: 92px; padding: 11px; }
+  .ops-summary-card strong { font-size: 20px; }
+  .ops-overview-columns, .ops-form-grid, .ops-cert-summary { grid-template-columns: 1fr; }
+  .ops-alert-row { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; padding: 9px; }
+  .ops-alert-date { grid-column: 2; }
+  .ops-alert-row > .text-button { grid-column: 3; grid-row: 1 / span 2; }
+  .ops-list-card { flex-wrap: wrap; gap: 9px; }
+  .ops-list-main { flex-basis: calc(100% - 60px); }
+  .inventory-adjust { flex: 1 1 100%; grid-template-columns: 60px minmax(90px, 1fr) auto; }
+  .ops-table { min-width: 650px; }
+}

@@ -49,6 +49,10 @@ type Registration = {
   position: string | null;
   active: boolean;
   injured: boolean;
+  federation_number?: string | null;
+  federation_status?: "pending" | "active" | "expired" | "suspended";
+  registration_expires_on?: string | null;
+  medical_exam_expires_on?: string | null;
   availability: AvailabilitySummary | null;
   athlete: { id?: string; full_name: string } | null;
 };
@@ -57,8 +61,13 @@ type AthleteProfileRecord = {
   id: string;
   full_name: string;
   date_of_birth: string | null;
+  phone: string | null;
+  email: string | null;
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
+  guardian_name: string | null;
+  guardian_phone: string | null;
+  guardian_email: string | null;
 };
 type AthleteDocument = {
   id: string;
@@ -67,6 +76,8 @@ type AthleteDocument = {
   file_name: string;
   mime_type: string;
   file_size_bytes: number;
+  document_type: "registration" | "medical" | "identity" | "consent" | "insurance" | "other";
+  expires_on: string | null;
   created_at: string;
 };
 type AthleteDevelopmentRecord = {
@@ -153,7 +164,7 @@ const tabs: { id: TabId; label: string; icon: string }[] = [
   { id: "treinos", label: "Treinos", icon: "▣" },
   { id: "jogos", label: "Jogos", icon: "◉" },
   { id: "evolucao", label: "Evolução", icon: "↗" },
-  { id: "clube", label: "Sócios", icon: "♧" },
+  { id: "clube", label: "Clube", icon: "♧" },
   { id: "staff", label: "Equipa técnica", icon: "♙" },
 ];
 
@@ -463,7 +474,7 @@ function ClubApp({
       const [rosterResult, trainingResult, matchResult] = await Promise.all([
         client
           .from("registrations")
-          .select("id, shirt_number, position, active, injured, athlete:athletes(id, full_name), availability:athlete_availability(status, coach_restriction, valid_until)")
+          .select("id, shirt_number, position, active, injured, federation_number, federation_status, registration_expires_on, medical_exam_expires_on, athlete:athletes(id, full_name), availability:athlete_availability(status, coach_restriction, valid_until)")
           .eq("team_season_id", teamSeason.id)
           .eq("active", true)
           .order("shirt_number", { ascending: true, nullsFirst: false }),
@@ -947,8 +958,17 @@ function RosterView({
   const [editNumber, setEditNumber] = useState("");
   const [editPosition, setEditPosition] = useState("");
   const [editDateOfBirth, setEditDateOfBirth] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editEmail, setEditEmail] = useState("");
   const [editEmergencyContactName, setEditEmergencyContactName] = useState("");
   const [editEmergencyContactPhone, setEditEmergencyContactPhone] = useState("");
+  const [editGuardianName, setEditGuardianName] = useState("");
+  const [editGuardianPhone, setEditGuardianPhone] = useState("");
+  const [editGuardianEmail, setEditGuardianEmail] = useState("");
+  const [editFederationNumber, setEditFederationNumber] = useState("");
+  const [editFederationStatus, setEditFederationStatus] = useState<"pending" | "active" | "expired" | "suspended">("pending");
+  const [editRegistrationExpiresOn, setEditRegistrationExpiresOn] = useState("");
+  const [editMedicalExamExpiresOn, setEditMedicalExamExpiresOn] = useState("");
   const [busyEdit, setBusyEdit] = useState(false);
   const [busyRemove, setBusyRemove] = useState(false);
   const [profileTab, setProfileTab] = useState<"profile" | "documents" | "evolution">("profile");
@@ -959,6 +979,8 @@ function RosterView({
   const [developmentRecords, setDevelopmentRecords] = useState<AthleteDevelopmentRecord[]>([]);
   const [progress, setProgress] = useState<AthleteProgress>({ present: 0, attendanceMarked: 0, callups: 0, goals: 0, assists: 0, yellowCards: 0, redCards: 0, technicalAverage: null, tacticalAverage: null });
   const [documentBusy, setDocumentBusy] = useState(false);
+  const [documentType, setDocumentType] = useState<AthleteDocument["document_type"]>("other");
+  const [documentExpiry, setDocumentExpiry] = useState("");
   const [developmentBusy, setDevelopmentBusy] = useState(false);
   const [developmentFocus, setDevelopmentFocus] = useState<AthleteDevelopmentRecord["focus"]>("technical");
   const [developmentObservation, setDevelopmentObservation] = useState("");
@@ -982,8 +1004,8 @@ function RosterView({
       setProfileLoading(true);
       setProfileError("");
       const [profileResult, documentsResult, developmentResult, attendanceResult, squadResult, eventsResult, reviewsResult] = await Promise.all([
-        client.from("athletes").select("id, full_name, date_of_birth, emergency_contact_name, emergency_contact_phone").eq("id", athleteId).maybeSingle(),
-        client.from("athlete_documents").select("id, registration_id, file_path, file_name, mime_type, file_size_bytes, created_at").eq("registration_id", registrationId).order("created_at", { ascending: false }),
+        client.from("athletes").select("id, full_name, date_of_birth, phone, email, emergency_contact_name, emergency_contact_phone, guardian_name, guardian_phone, guardian_email").eq("id", athleteId).maybeSingle(),
+        client.from("athlete_documents").select("id, registration_id, file_path, file_name, mime_type, file_size_bytes, document_type, expires_on, created_at").eq("registration_id", registrationId).order("created_at", { ascending: false }),
         client.from("athlete_development_records").select("id, registration_id, entry_date, focus, observation, created_by, created_at").eq("registration_id", registrationId).order("entry_date", { ascending: false }),
         client.from("attendance").select("status").eq("registration_id", registrationId),
         client.from("match_squad").select("match_id").eq("registration_id", registrationId),
@@ -1052,8 +1074,17 @@ function RosterView({
     setEditNumber(selected.shirt_number?.toString() ?? "");
     setEditPosition(selected.position ?? "");
     setEditDateOfBirth(athleteProfile?.date_of_birth ?? "");
+    setEditPhone(athleteProfile?.phone ?? "");
+    setEditEmail(athleteProfile?.email ?? "");
     setEditEmergencyContactName(athleteProfile?.emergency_contact_name ?? "");
     setEditEmergencyContactPhone(athleteProfile?.emergency_contact_phone ?? "");
+    setEditGuardianName(athleteProfile?.guardian_name ?? "");
+    setEditGuardianPhone(athleteProfile?.guardian_phone ?? "");
+    setEditGuardianEmail(athleteProfile?.guardian_email ?? "");
+    setEditFederationNumber(selected.federation_number ?? "");
+    setEditFederationStatus(selected.federation_status ?? "pending");
+    setEditRegistrationExpiresOn(selected.registration_expires_on ?? "");
+    setEditMedicalExamExpiresOn(selected.medical_exam_expires_on ?? "");
     setEditing(true);
   }
 
@@ -1066,15 +1097,24 @@ function RosterView({
     setBusyEdit(true);
     setNotice("");
     const shirtNumber = editNumber ? Number(editNumber) : null;
-    const { error } = await client.rpc("update_athlete_profile", {
+    const { error } = await client.rpc("update_full_athlete_profile", {
       p_registration_id: selected.id,
       p_full_name: fullName,
       p_shirt_number: shirtNumber,
       p_position: editPosition.trim() || null,
       p_injured: selected.injured ?? false,
       p_date_of_birth: editDateOfBirth || null,
+      p_phone: editPhone.trim() || null,
+      p_email: editEmail.trim() || null,
       p_emergency_contact_name: editEmergencyContactName.trim() || null,
       p_emergency_contact_phone: editEmergencyContactPhone.trim() || null,
+      p_guardian_name: editGuardianName.trim() || null,
+      p_guardian_phone: editGuardianPhone.trim() || null,
+      p_guardian_email: editGuardianEmail.trim() || null,
+      p_federation_number: editFederationNumber.trim() || null,
+      p_federation_status: editFederationStatus,
+      p_registration_expires_on: editRegistrationExpiresOn || null,
+      p_medical_exam_expires_on: editMedicalExamExpiresOn || null,
     });
     setBusyEdit(false);
     if (error) {
@@ -1086,14 +1126,23 @@ function RosterView({
       ...selected,
       shirt_number: shirtNumber,
       position: editPosition.trim() || null,
+      federation_number: editFederationNumber.trim() || null,
+      federation_status: editFederationStatus,
+      registration_expires_on: editRegistrationExpiresOn || null,
+      medical_exam_expires_on: editMedicalExamExpiresOn || null,
       athlete: { id: selected.athlete?.id, full_name: fullName },
     });
     setAthleteProfile((current) => current ? {
       ...current,
       full_name: fullName,
       date_of_birth: editDateOfBirth || null,
+      phone: editPhone.trim() || null,
+      email: editEmail.trim() || null,
       emergency_contact_name: editEmergencyContactName.trim() || null,
       emergency_contact_phone: editEmergencyContactPhone.trim() || null,
+      guardian_name: editGuardianName.trim() || null,
+      guardian_phone: editGuardianPhone.trim() || null,
+      guardian_email: editGuardianEmail.trim() || null,
     } : current);
     setEditing(false);
     setNotice("Perfil do atleta atualizado.");
@@ -1118,7 +1167,8 @@ function RosterView({
       if (uploadError) throw uploadError;
       const document: AthleteDocument = {
         id: crypto.randomUUID(), registration_id: selected.id, file_path: filePath, file_name: file.name,
-        mime_type: mimeType, file_size_bytes: file.size, created_at: new Date().toISOString(),
+        mime_type: mimeType, file_size_bytes: file.size, document_type: documentType, expires_on: documentExpiry || null,
+        created_at: new Date().toISOString(),
       };
       const { error: metadataError } = await client.from("athlete_documents").insert({
         ...document, uploaded_by: profileId,
@@ -1129,6 +1179,7 @@ function RosterView({
       }
       setDocuments((current) => [document, ...current]);
       form.reset();
+      setDocumentType("other"); setDocumentExpiry("");
       setNotice("Documento guardado no perfil do atleta.");
     } catch (error) {
       const message = error && typeof error === "object" && "message" in error ? String((error as { message: unknown }).message) : "erro inesperado";
@@ -1249,21 +1300,26 @@ function RosterView({
             <>
               {profileTab === "profile" && <div className="athlete-profile-grid">
                 <div><small>Data de nascimento</small><strong>{athleteProfile?.date_of_birth ? new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "Europe/Lisbon" }).format(new Date(athleteProfile.date_of_birth + "T12:00:00")) : "Sem registo"}</strong></div>
+                <div><small>Contacto do atleta</small><strong>{athleteProfile?.phone || "Sem telefone"}</strong><span>{athleteProfile?.email || "Sem email"}</span></div>
                 <div><small>Contacto de emergência</small><strong>{athleteProfile?.emergency_contact_name || "Sem registo"}</strong><span>{athleteProfile?.emergency_contact_phone || "Adiciona um telefone de contacto"}</span></div>
+                {(athleteProfile?.guardian_name || athleteProfile?.guardian_phone || athleteProfile?.guardian_email) && <div><small>Encarregado · contacto interno</small><strong>{athleteProfile.guardian_name || "Sem nome"}</strong><span>{[athleteProfile.guardian_phone, athleteProfile.guardian_email].filter(Boolean).join(" · ")}</span></div>}
                 <div><small>Estado desportivo</small><strong>{getAvailabilityLabel(selected)}</strong><span>{selected.injured ? "Assinalado como lesionado" : "Estado operacional da equipa"}</span></div>
-                <div><small>Inscrição</small><strong>{selected.active ? "Ativa" : "Inativa"}</strong><span>{teamSeason.seasons?.name ?? "Época atual"}</span></div>
+                <div><small>Inscrição federativa</small><strong>{federationStatusLabel(selected.federation_status)}</strong><span>{selected.federation_number ? `N.º ${selected.federation_number} · ` : ""}{selected.registration_expires_on ? `válida até ${formatDate(selected.registration_expires_on)}` : "sem validade indicada"}</span></div>
+                <div><small>Exame médico</small><strong className={isExpired(selected.medical_exam_expires_on) ? "profile-expired" : ""}>{selected.medical_exam_expires_on ? formatDate(selected.medical_exam_expires_on) : "Sem registo"}</strong><span>{selected.active ? teamSeason.seasons?.name ?? "Época atual" : "Inscrição inativa"}</span></div>
               </div>}
 
               {profileTab === "documents" && <div className="athlete-profile-section">
                 <form className="athlete-document-upload" onSubmit={(event) => void uploadAthleteDocument(event)}>
                   <label>Adicionar ao arquivo do atleta<input type="file" name="athlete-document" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp" /></label>
+                  <label>Tipo<select value={documentType} onChange={(event) => setDocumentType(event.target.value as AthleteDocument["document_type"])}><option value="registration">Inscrição</option><option value="medical">Exame médico</option><option value="identity">Identificação</option><option value="consent">Autorização</option><option value="insurance">Seguro</option><option value="other">Outro</option></select></label>
+                  <label>Validade<input type="date" value={documentExpiry} onChange={(event) => setDocumentExpiry(event.target.value)} /></label>
                   <button className="button button-primary button-small" disabled={documentBusy}>{documentBusy ? "A carregar…" : "＋ Guardar documento"}</button>
                   <small>PDF, Word ou imagem · máximo 10 MB · ficheiros privados da equipa</small>
                 </form>
                 {documents.length === 0 ? <EmptyState title="Ainda sem documentos" detail="Guarda aqui inscrições, autorizações e documentos do atleta." /> : (
                   <div className="athlete-document-list">{documents.map((document) => <article key={document.id}>
                     <span className="athlete-document-icon">▤</span>
-                    <div><strong>{document.file_name}</strong><small>{formatFileSize(document.file_size_bytes)} · {new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium", timeZone: "Europe/Lisbon" }).format(new Date(document.created_at))}</small></div>
+                    <div><strong>{document.file_name}</strong><small>{athleteDocumentTypeLabel(document.document_type)} · {formatFileSize(document.file_size_bytes)} · {document.expires_on ? <span className={isExpired(document.expires_on) ? "profile-expired" : ""}>{isExpired(document.expires_on) ? "expirou" : "válido até"} {formatDate(document.expires_on)}</span> : new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium", timeZone: "Europe/Lisbon" }).format(new Date(document.created_at))}</small></div>
                     <button type="button" className="button button-secondary button-small" onClick={() => void openAthleteDocument(document)}>Abrir</button>
                     <button type="button" className="text-button danger-text" aria-label={`Apagar ${document.file_name}`} onClick={() => void removeAthleteDocument(document)}>Apagar</button>
                   </article>)}</div>
@@ -1313,8 +1369,17 @@ function RosterView({
             <label>Número<input type="number" min="1" max="99" inputMode="numeric" value={editNumber} onChange={(event) => setEditNumber(event.target.value)} /></label>
             <label>Posição<input value={editPosition} onChange={(event) => setEditPosition(event.target.value)} maxLength={50} /></label>
             <label>Data de nascimento<input type="date" value={editDateOfBirth} onChange={(event) => setEditDateOfBirth(event.target.value)} /></label>
+            <label>Telefone do atleta<input type="tel" value={editPhone} onChange={(event) => setEditPhone(event.target.value)} maxLength={40} /></label>
+            <label>Email do atleta<input type="email" value={editEmail} onChange={(event) => setEditEmail(event.target.value)} maxLength={254} /></label>
             <label>Contacto de emergência<input value={editEmergencyContactName} onChange={(event) => setEditEmergencyContactName(event.target.value)} maxLength={120} placeholder="Nome do contacto" /></label>
-            <label className="field-wide">Telefone de emergência<input type="tel" value={editEmergencyContactPhone} onChange={(event) => setEditEmergencyContactPhone(event.target.value)} maxLength={40} placeholder="Telefone" /></label>
+            <label>Telefone de emergência<input type="tel" value={editEmergencyContactPhone} onChange={(event) => setEditEmergencyContactPhone(event.target.value)} maxLength={40} placeholder="Telefone" /></label>
+            <label>Encarregado (contacto interno)<input value={editGuardianName} onChange={(event) => setEditGuardianName(event.target.value)} maxLength={120} placeholder="Nome" /></label>
+            <label>Telefone do encarregado<input type="tel" value={editGuardianPhone} onChange={(event) => setEditGuardianPhone(event.target.value)} maxLength={40} /></label>
+            <label>Email do encarregado<input type="email" value={editGuardianEmail} onChange={(event) => setEditGuardianEmail(event.target.value)} maxLength={254} /></label>
+            <label>N.º de inscrição federativa<input value={editFederationNumber} onChange={(event) => setEditFederationNumber(event.target.value)} maxLength={60} /></label>
+            <label>Estado da inscrição<select value={editFederationStatus} onChange={(event) => setEditFederationStatus(event.target.value as typeof editFederationStatus)}><option value="pending">Por confirmar</option><option value="active">Ativa</option><option value="expired">Expirada</option><option value="suspended">Suspensa</option></select></label>
+            <label>Validade da inscrição<input type="date" value={editRegistrationExpiresOn} onChange={(event) => setEditRegistrationExpiresOn(event.target.value)} /></label>
+            <label>Validade do exame médico<input type="date" value={editMedicalExamExpiresOn} onChange={(event) => setEditMedicalExamExpiresOn(event.target.value)} /></label>
           </div>
           <p className="privacy-hint">Informação interna do clube, visível apenas à direção e aos treinadores com acesso a esta equipa.</p>
           <div className="form-actions">
@@ -2267,6 +2332,20 @@ function athleteDocumentMime(file: File) {
 function formatFileSize(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("pt-PT", { dateStyle: "medium", timeZone: "Europe/Lisbon" }).format(new Date(`${value.slice(0, 10)}T12:00:00`));
+}
+
+function isExpired(value?: string | null) { return Boolean(value && value < dateInputValue()); }
+
+function federationStatusLabel(value?: Registration["federation_status"]) {
+  return ({ pending: "Por confirmar", active: "Ativa", expired: "Expirada", suspended: "Suspensa" } as Record<string, string>)[value ?? "pending"];
+}
+
+function athleteDocumentTypeLabel(value: AthleteDocument["document_type"]) {
+  return ({ registration: "Inscrição", medical: "Exame médico", identity: "Identificação", consent: "Autorização", insurance: "Seguro", other: "Outro" } as Record<string, string>)[value] ?? value;
 }
 
 function developmentFocusLabel(focus: AthleteDevelopmentRecord["focus"]) {

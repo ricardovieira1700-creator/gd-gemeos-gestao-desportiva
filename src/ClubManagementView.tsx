@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
+import ClubOperationsView from "./ClubOperationsView";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
 type Member = { id: string; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean };
 type ClubAthlete = { id: string; full_name: string };
-type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string };
+type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string; payment_url: string | null };
 type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
 type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; team_season_id: string | null; active_only: boolean; created_at: string };
 
@@ -23,7 +24,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
 }) {
-  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao">("equipas");
+  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao" | "operacoes">("equipas");
   const [members, setMembers] = useState<Member[]>([]);
   const [athletes, setAthletes] = useState<ClubAthlete[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
@@ -50,6 +51,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [dueDescription, setDueDescription] = useState("Quota");
   const [dueAmount, setDueAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [duePaymentUrl, setDuePaymentUrl] = useState("");
 
   const [paymentDue, setPaymentDue] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -71,7 +73,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
       const [memberResult, dueResult, paymentResult, communicationResult, athleteResult] = await Promise.all([
         client.from("club_members").select("id, full_name, member_type, email, phone, team_season_id, athlete_id, active")
           .eq("club_id", clubId).order("full_name"),
-        client.from("membership_dues").select("id, member_id, season_id, description, amount, due_date")
+        client.from("membership_dues").select("id, member_id, season_id, description, amount, due_date, payment_url")
           .eq("club_id", clubId).order("due_date", { ascending: false }),
         client.from("member_payments").select("id, membership_due_id, amount, paid_at, method, reference")
           .eq("club_id", clubId).order("paid_at", { ascending: false }),
@@ -206,12 +208,29 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     event.preventDefault(); setBusy(true); setMessage("");
     const { error } = await client.from("membership_dues").insert({
       club_id: clubId, member_id: dueMember, season_id: dueSeason || null,
-      description: dueDescription.trim(), amount: Number(dueAmount), due_date: dueDate, created_by: profileId,
+      description: dueDescription.trim(), amount: Number(dueAmount), due_date: dueDate,
+      payment_url: duePaymentUrl.trim() || null, created_by: profileId,
     });
     setBusy(false);
     if (error) { setMessage("Não foi possível criar a quota. Confirma o valor e a data."); return; }
-    setDueDescription("Quota"); setDueAmount(""); setDueDate("");
+    setDueDescription("Quota"); setDueAmount(""); setDueDate(""); setDuePaymentUrl("");
     setMessage("Quota registada."); setReloadCounter((value) => value + 1);
+  }
+
+  async function addBulkDues(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+    const description = String(data.get("description") ?? "").trim();
+    const amount = Number(data.get("amount")); const dueDateValue = String(data.get("due_date") ?? "");
+    const seasonId = String(data.get("season_id") ?? "") || null;
+    const activeMembers = members.filter((member) => member.active);
+    if (!activeMembers.length) { setMessage("Não há sócios ativos para emitir quotas."); return; }
+    const newRows = activeMembers.filter((member) => !dues.some((due) => due.member_id === member.id && due.description === description && due.due_date === dueDateValue && due.season_id === seasonId));
+    if (!newRows.length) { setMessage("Já existem quotas com estes dados para todos os sócios ativos."); return; }
+    setBusy(true); setMessage("");
+    const { error } = await client.from("membership_dues").insert(newRows.map((member) => ({ club_id: clubId, member_id: member.id, season_id: seasonId, description, amount, due_date: dueDateValue, created_by: profileId })));
+    setBusy(false);
+    if (error) { setMessage("Não foi possível emitir as quotas: " + error.message); return; }
+    form.reset(); setMessage(`${newRows.length} quotas emitidas${newRows.length < activeMembers.length ? ` · ${activeMembers.length - newRows.length} duplicadas ignoradas` : ""}.`); setReloadCounter((value) => value + 1);
   }
 
   async function recordPayment(event: FormEvent<HTMLFormElement>) {
@@ -253,6 +272,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
         <button type="button" className={section === "quotas" ? "selected" : ""} onClick={() => setSection("quotas")}>Quotas</button>
         <button type="button" className={section === "pagamentos" ? "selected" : ""} onClick={() => setSection("pagamentos")}>Pagamentos</button>
         <button type="button" className={section === "comunicacao" ? "selected" : ""} onClick={() => setSection("comunicacao")}>Comunicação</button>
+        <button type="button" className={section === "operacoes" ? "selected" : ""} onClick={() => setSection("operacoes")}>Outras áreas</button>
       </div>
       {loading ? <div className="center-inline"><span className="loader" />A carregar sócios e finanças…</div> : (
         <>
@@ -310,6 +330,12 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 
           {section === "quotas" && (
             <div className="page-stack">
+              <form className="panel form-panel" onSubmit={(event) => void addBulkDues(event)}>
+                <div className="panel-heading"><div><p className="eyebrow">Mensalidades</p><h2>Emitir quota para sócios ativos</h2></div><span className="count-pill">{members.filter((item) => item.active).length}</span></div>
+                <div className="form-grid"><label>Descrição<input name="description" defaultValue="Mensalidade" required maxLength={100} /></label><label>Época<select name="season_id" defaultValue=""><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label><label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" required /></label><label>Data limite<input name="due_date" type="date" required /></label></div>
+                <p className="privacy-hint">Emite uma quota por cada sócio ativo; duplicados com a mesma descrição, época e data são ignorados.</p>
+                <button className="button button-primary" disabled={busy || members.every((item) => !item.active)}>{busy ? "A emitir…" : "Emitir para todos os ativos"}</button>
+              </form>
               <form className="panel form-panel" onSubmit={(event) => void addDue(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Contas a receber</p><h2>Registar quota</h2></div></div>
                 <div className="form-grid">
@@ -318,6 +344,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                   <label>Época<select value={dueSeason} onChange={(event) => setDueSeason(event.target.value)}><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label>
                   <label>Valor (€)<input type="number" min="0.01" step="0.01" inputMode="decimal" value={dueAmount} onChange={(event) => setDueAmount(event.target.value)} required /></label>
                   <label>Data limite<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} required /></label>
+                  <label className="field-wide">Link de pagamento online (opcional)<input type="url" value={duePaymentUrl} onChange={(event) => setDuePaymentUrl(event.target.value)} placeholder="Link criado no banco ou fornecedor de pagamentos" /></label>
                 </div>
                 <button className="button button-primary" disabled={busy || members.length === 0}>{busy ? "A guardar…" : "Registar quota"}</button>
               </form>
@@ -329,7 +356,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                     const paid = paymentsByDue.get(due.id) ?? 0;
                     const balance = Math.max(0, due.amount - paid);
                     const status = balance <= 0 ? "Paga" : paid > 0 ? "Parcial" : due.due_date < localDate() ? "Vencida" : "Pendente";
-                    return <article className="club-due-row" key={due.id}><div className="club-member-copy"><strong>{member?.full_name ?? "Sócio"} · {due.description}</strong><small>{due.season_id ? seasonOptions.find((season) => season.id === due.season_id)?.name ?? "Época" : "Sem época"} · Limite: {formatDate(due.due_date)}</small><small>Valor {formatMoney(due.amount)} · Pago {formatMoney(paid)} · Em dívida {formatMoney(balance)}</small></div><span className={balance === 0 ? "season-open-pill" : status === "Vencida" ? "member-overdue-pill" : "member-inactive-pill"}>{status}</span></article>;
+                    return <article className="club-due-row" key={due.id}><div className="club-member-copy"><strong>{member?.full_name ?? "Sócio"} · {due.description}</strong><small>{due.season_id ? seasonOptions.find((season) => season.id === due.season_id)?.name ?? "Época" : "Sem época"} · Limite: {formatDate(due.due_date)}</small><small>Valor {formatMoney(due.amount)} · Pago {formatMoney(paid)} · Em dívida {formatMoney(balance)}</small>{due.payment_url && <div className="payment-link-actions"><a href={due.payment_url} target="_blank" rel="noreferrer" className="text-button">Abrir link de pagamento ↗</a><button type="button" className="text-button" onClick={() => void sharePaymentLink(due, member, setMessage)}>Partilhar link</button></div>}</div><span className={balance === 0 ? "season-open-pill" : status === "Vencida" ? "member-overdue-pill" : "member-inactive-pill"}>{status}</span></article>;
                   })}</div>
                 )}
               </section>
@@ -381,11 +408,12 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Mensagens preparadas</p><h2>Rascunhos guardados</h2></div><span className="count-pill">{communications.length}</span></div>
                 {communications.length === 0 ? <EmptyState title="Ainda sem rascunhos" detail="As mensagens guardadas e os respetivos segmentos aparecem aqui." /> : (
-                  <div className="club-due-list">{communications.map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><span className="event-type">Rascunho · {typeLabel(item.audience_member_type)}{item.active_only ? " · só ativos" : " · inclui inativos"}{item.team_season_id ? ` · ${teamLabel(teamSeasons, item.team_season_id)}` : " · todas as equipas"}</span><strong>{item.title}</strong><small>{item.body}</small><small>Criado em {formatDate(item.created_at.slice(0, 10))}</small></div></article>)}</div>
+                  <div className="club-due-list">{communications.map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><span className="event-type">Rascunho · {typeLabel(item.audience_member_type)}{item.active_only ? " · só ativos" : " · inclui inativos"}{item.team_season_id ? ` · ${teamLabel(teamSeasons, item.team_season_id)}` : " · todas as equipas"}</span><strong>{item.title}</strong><small>{item.body}</small><small>Criado em {formatDate(item.created_at.slice(0, 10))}</small><button type="button" className="button button-secondary button-small" onClick={() => shareCommunication(item, setMessage)}>Preparar no WhatsApp</button></div></article>)}</div>
                 )}
               </section>
             </div>
           )}
+          {section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} />}
         </>
       )}
     </div>
@@ -410,3 +438,15 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "short", year: "numeric", timeZone: "Europe/Lisbon" }).format(new Date(value + (value.length === 10 ? "T12:00:00" : ""))).replace(".", "");
 }
 function formatMoney(value: number) { return new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(value); }
+async function sharePaymentLink(due: Due, member: Member | undefined, setMessage: (value: string) => void) {
+  if (!due.payment_url) return;
+  const text = `Olá${member?.full_name ? ` ${member.full_name}` : ""}. Segue o link para pagamento de ${due.description}: ${due.payment_url}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  try { await navigator.clipboard.writeText(text); } catch { /* WhatsApp composer remains usable without clipboard access. */ }
+  setMessage("Mensagem preparada no WhatsApp. Escolhe o destinatário e confirma antes de enviar.");
+}
+function shareCommunication(item: Communication, setMessage: (value: string) => void) {
+  const text = `${item.title}\n\n${item.body}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  setMessage("Mensagem preparada no WhatsApp. Escolhe o grupo ou destinatários e confirma antes de enviar.");
+}
