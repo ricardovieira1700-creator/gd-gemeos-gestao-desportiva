@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
-type Member = { id: string; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; active: boolean };
+type Member = { id: string; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean };
+type ClubAthlete = { id: string; full_name: string };
 type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string };
 type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
 type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; team_season_id: string | null; active_only: boolean; created_at: string };
@@ -24,6 +25,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 }) {
   const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao">("equipas");
   const [members, setMembers] = useState<Member[]>([]);
+  const [athletes, setAthletes] = useState<ClubAthlete[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [communications, setCommunications] = useState<Communication[]>([]);
@@ -41,6 +43,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [memberEmail, setMemberEmail] = useState("");
   const [memberPhone, setMemberPhone] = useState("");
   const [memberTeamSeason, setMemberTeamSeason] = useState("");
+  const [memberAthlete, setMemberAthlete] = useState("");
 
   const [dueMember, setDueMember] = useState("");
   const [dueSeason, setDueSeason] = useState("");
@@ -65,8 +68,8 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     async function load() {
       setLoading(true);
       setMessage("");
-      const [memberResult, dueResult, paymentResult, communicationResult] = await Promise.all([
-        client.from("club_members").select("id, full_name, member_type, email, phone, team_season_id, active")
+      const [memberResult, dueResult, paymentResult, communicationResult, athleteResult] = await Promise.all([
+        client.from("club_members").select("id, full_name, member_type, email, phone, team_season_id, athlete_id, active")
           .eq("club_id", clubId).order("full_name"),
         client.from("membership_dues").select("id, member_id, season_id, description, amount, due_date")
           .eq("club_id", clubId).order("due_date", { ascending: false }),
@@ -74,12 +77,14 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
           .eq("club_id", clubId).order("paid_at", { ascending: false }),
         client.from("club_communications").select("id, title, body, audience_member_type, team_season_id, active_only, created_at")
           .eq("club_id", clubId).order("created_at", { ascending: false }),
+        client.from("athletes").select("id, full_name").eq("club_id", clubId).order("full_name"),
       ]);
       if (!active) return;
       if (memberResult.error || dueResult.error || paymentResult.error || communicationResult.error) {
         setMessage("Não foi possível carregar todos os dados de sócios e finanças. Confirma as permissões e tenta novamente.");
       }
       setMembers((memberResult.data ?? []) as Member[]);
+      setAthletes((athleteResult.data ?? []) as ClubAthlete[]);
       setDues(((dueResult.data ?? []) as Due[]).map((due) => ({ ...due, amount: Number(due.amount) })));
       setPayments(((paymentResult.data ?? []) as Payment[]).map((payment) => ({ ...payment, amount: Number(payment.amount) })));
       setCommunications((communicationResult.data ?? []) as Communication[]);
@@ -160,12 +165,20 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     const { error } = await client.from("club_members").insert({
       club_id: clubId, full_name: memberName.trim(), member_type: memberType,
       email: memberEmail.trim() || null, phone: memberPhone.trim() || null,
-      team_season_id: memberTeamSeason || null,
+      team_season_id: memberTeamSeason || null, athlete_id: memberAthlete || null,
     });
     setBusy(false);
     if (error) { setMessage("Não foi possível guardar o sócio. Confirma os dados e tenta novamente."); return; }
-    setMemberName(""); setMemberEmail(""); setMemberPhone(""); setMemberTeamSeason("");
+    setMemberName(""); setMemberEmail(""); setMemberPhone(""); setMemberTeamSeason(""); setMemberAthlete("");
     setMessage("Sócio registado."); setReloadCounter((value) => value + 1);
+  }
+
+  async function linkMemberAthlete(member: Member, athleteId: string) {
+    const athlete = athletes.find((item) => item.id === athleteId);
+    const { error } = await client.from("club_members").update({ athlete_id: athleteId || null }).eq("id", member.id);
+    if (error) { setMessage(error.code === "23505" ? "Este atleta já está ligado a outro registo de sócio." : "Não foi possível ligar os registos."); return; }
+    setMembers((current) => current.map((item) => item.id === member.id ? { ...item, athlete_id: athleteId || null, full_name: athlete?.full_name ?? item.full_name } : item));
+    setMessage(athleteId ? "Registos ligados. As alterações futuras ao nome do atleta ficam sincronizadas." : "Ligação ao atleta removida.");
   }
 
   async function toggleMember(member: Member) {
@@ -257,6 +270,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <div className="form-grid">
                   <label className="field-wide">Nome completo<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required maxLength={120} /></label>
                   <label>Tipo<select value={memberType} onChange={(event) => setMemberType(event.target.value as MemberType)}>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+                  <label>Atleta associado<select value={memberAthlete} onChange={(event) => { const id = event.target.value; setMemberAthlete(id); const athlete = athletes.find((item) => item.id === id); if (athlete) { setMemberName(athlete.full_name); setMemberType("athlete"); } }}><option value="">Sem atleta associado</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label>
                   <label>Equipa e época<select value={memberTeamSeason} onChange={(event) => setMemberTeamSeason(event.target.value)}><option value="">Sem equipa associada</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}</select></label>
                   <label>Email<input type="email" autoComplete="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} maxLength={254} /></label>
                   <label>Telefone<input type="tel" autoComplete="tel" value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} maxLength={40} /></label>
@@ -270,7 +284,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                   <div className="club-member-list">{members.map((member) => (
                     <article className="club-member-row" key={member.id}>
                       <span className="shirt-number">{member.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
-                      <div className="club-member-copy"><strong>{member.full_name}</strong><small>{typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}</small></div>
+                      <div className="club-member-copy"><strong>{member.full_name}</strong><small>{typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}</small><label className="member-athlete-link">Atleta ligado<select value={member.athlete_id ?? ""} onChange={(event) => void linkMemberAthlete(member, event.target.value)}><option value="">Sem ligação</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id && item.id !== member.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label></div>
                       <span className={member.active ? "season-open-pill" : "member-inactive-pill"}>{member.active ? "Ativo" : "Inativo"}</span>
                       <button type="button" className="button button-secondary button-small" onClick={() => void toggleMember(member)}>{member.active ? "Desativar" : "Reativar"}</button>
                     </article>

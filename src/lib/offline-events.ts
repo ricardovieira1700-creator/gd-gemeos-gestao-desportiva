@@ -85,6 +85,26 @@ export async function removeQueuedMatchEvent(id: string): Promise<void> {
   database.close();
 }
 
+export async function updateQueuedMatchEvent(
+  id: string,
+  changes: Pick<OfflineMatchEvent, "eventType" | "elapsedSeconds" | "athleteRegistrationId" | "relatedRegistrationId" | "note">,
+): Promise<void> {
+  const database = await openQueue();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.get(id);
+    request.onsuccess = () => {
+      if (!request.result) { reject(new Error("O evento já não está na fila offline.")); return; }
+      store.put({ ...request.result, ...changes });
+    };
+    request.onerror = () => reject(request.error ?? new Error("Não foi possível ler o evento."));
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Não foi possível atualizar o evento."));
+  });
+  database.close();
+}
+
 export async function flushQueuedMatchEvents(
   sync: (event: OfflineMatchEvent) => Promise<void>,
   matchId?: string,

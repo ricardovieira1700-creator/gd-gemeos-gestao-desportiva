@@ -1110,3 +1110,67 @@ html { scroll-behavior: smooth; }
   .page-title-row h1, .welcome-row h1, .login-brand h1 { line-height: 1; }
   .mobile-brand .brand-mark-small { width: 48px; height: 44px; flex-basis: 48px; }
 }
+
+/* Reusable exercises, tactical board and event responses */
+.tactical-board-editor { display: grid; gap: 10px; margin-top: 8px; }
+.tactical-board-tools { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+.tactical-board-tools > button, .board-color button { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 5px; padding: 6px 9px; border: 1px solid #d5d5d5; border-radius: 2px; background: #fff; color: #111; cursor: pointer; }
+.tactical-board-tools > button.selected, .board-color button.selected { background: #111; color: #fff; border-color: #111; }
+.tactical-board-tools > button span { font-size: 17px; font-weight: 900; }
+.tactical-board-tools > button small { font-size: 10px; line-height: 1.15; }
+.tactical-board-tools .board-undo { min-height: 36px; align-self: center; font-size: 11px; font-weight: 800; }
+.tactical-board-tools button:disabled { opacity: .45; cursor: not-allowed; }
+.board-color { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; }
+.board-color small { color: #555; font-size: 10px; font-weight: 700; }
+.board-color button { min-width: 34px; min-height: 34px; padding: 4px; }
+.tactical-board-canvas-wrap { overflow: hidden; border: 1px solid #111; background: #777; }
+.tactical-board-canvas { display: block; width: 100%; aspect-ratio: 5 / 3; touch-action: none; user-select: none; }
+.board-marker { cursor: grab; }
+.tactical-board-hint { color: #555; font-size: 11px; }
+.exercise-library-picker { display: grid; gap: 10px; padding: 14px; border: 1px solid #ddd; background: #f7f7f7; }
+.exercise-library-picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.exercise-library-picker-heading > div { display: grid; gap: 3px; }
+.exercise-library-picker-heading small, .exercise-library-picker-list small { color: #666; }
+.exercise-library-picker-heading input { max-width: 260px; }
+.exercise-library-picker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 7px; max-height: 200px; overflow: auto; }
+.exercise-library-picker-list article { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-width: 0; padding: 9px; background: #fff; border: 1px solid #ddd; }
+.exercise-library-picker-list article > div { display: grid; min-width: 0; gap: 3px; }
+.exercise-library-picker-list article strong, .exercise-library-picker-list article small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.training-exercise-card .training-form-grid > .training-wide { grid-column: 1 / -1; }
+.training-exercise-card .checkbox-field { display: flex; align-items: center; gap: 8px; }
+.training-exercise-card .checkbox-field input { width: auto; }
+.training-exercise-card > .training-session-grid > .training-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.training-exercise-card > .training-session-grid > .training-form-grid label { display: grid; gap: 6px; }
+.event-availability-panel { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 1px solid #dedede; background: #fafafa; }
+.event-availability-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.event-availability-heading > div { display: grid; gap: 4px; }
+.event-availability-heading small { color: #666; }
+.event-availability-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.event-availability-list label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; background: #fff; border: 1px solid #e3e3e3; }
+.event-availability-list label span { font-size: 13px; }
+.event-availability-list select { max-width: 165px; }
+.training-session-actions { flex-wrap: wrap; }
+.training-session-actions .button { white-space: nowrap; }
+.execution-modal { max-width: 850px; }
+.execution-row { display: grid; grid-template-columns: minmax(150px, 1fr) 150px minmax(180px, 1fr); align-items: start; gap: 12px; padding: 12px 0; border-bottom: 1px solid #ddd; }
+.execution-row > div { display: grid; gap: 5px; }
+.execution-row small { color: #666; }
+.execution-row label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+.training-session-main .training-tags span { max-width: 260px; }
+.member-athlete-link { display: grid; max-width: 270px; gap: 4px; margin-top: 7px; color: #555; font-size: 11px; font-weight: 700; }
+.member-athlete-link select { min-height: 33px; font-size: 12px; }
+.event-log-row { gap: 10px; }
+.event-log-row .text-button { font-size: 11px; }
+.event-correction-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: end; gap: 10px; padding: 12px; background: #f5f5f5; }
+.event-correction-form label { display: grid; gap: 5px; font-size: 12px; font-weight: 700; }
+.event-correction-form > div { display: flex; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 700px) {
+  .exercise-library-picker-heading { align-items: stretch; flex-direction: column; }
+  .exercise-library-picker-heading input { max-width: none; }
+  .event-availability-list label { align-items: stretch; flex-direction: column; }
+  .event-availability-list select { max-width: none; }
+  .execution-row { grid-template-columns: 1fr 1fr; }
+  .execution-row label:last-child { grid-column: 1 / -1; }
+  .training-session-actions { width: 100%; }
+}
