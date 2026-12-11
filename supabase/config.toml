@@ -6,3 +6,6 @@ shadow_port = 54320
 
 [functions.login-with-club-code]
 verify_jwt = false
+
+[functions.manage-club-users]
+verify_jwt = true

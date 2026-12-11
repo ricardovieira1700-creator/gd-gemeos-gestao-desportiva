@@ -94,12 +94,12 @@ Deno.serve(async (request: Request) => {
 
   const { data: profile, error: profileError } = await adminClient
     .from("profiles")
-    .select("id")
+    .select("id, is_active")
     .eq("login_code", loginCode)
     .maybeSingle();
 
   let email: string | null = null;
-  if (!profileError && profile) {
+  if (!profileError && profile?.is_active === true) {
     const { data: authUser, error: authUserError } = await adminClient.auth.admin.getUserById(profile.id);
     if (!authUserError) email = authUser.user.email ?? null;
   }
@@ -110,7 +110,7 @@ Deno.serve(async (request: Request) => {
     password,
   });
 
-  if (!email || authError || !authData.session) return invalidCredentials();
+  if (!profile?.is_active || !email || authError || !authData.session) return invalidCredentials();
 
   return jsonResponse({
     access_token: authData.session.access_token,

@@ -1,5 +1,5 @@
 /**
- * @typedef {{ role: "admin" | "coach" | "health_staff" | "wellbeing_staff", assignedTeamSeasonIds: string[], sensitiveAssignments?: { teamSeasonId: string, domain: "health" | "wellbeing" }[] }} UserAccess
+ * @typedef {{ role: "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff", isActive?: boolean, assignedTeamSeasonIds: string[], sensitiveAssignments?: { teamSeasonId: string, domain: "health" | "wellbeing" }[] }} UserAccess
  */
 
 /**
@@ -7,14 +7,31 @@
  * @param {string} teamSeasonId
  */
 export function canAccessTeamSeason(user, teamSeasonId) {
-  return user.role === "admin" || user.assignedTeamSeasonIds.includes(teamSeasonId);
+  if (user.isActive === false) return false;
+  return user.role === "admin"
+    || ((user.role === "coach" || user.role === "coordinator") && user.assignedTeamSeasonIds.includes(teamSeasonId));
 }
 
 /**
  * @param {UserAccess} user
  */
 export function canManageClub(user) {
-  return user.role === "admin";
+  return user.role === "admin" && user.isActive !== false;
+}
+
+/** @param {UserAccess} user */
+export function canManageUsers(user) {
+  return user.role === "admin" && user.isActive !== false;
+}
+
+/** @param {UserAccess} user */
+export function canManageFinance(user) {
+  return user.isActive !== false && (user.role === "admin" || user.role === "secretary");
+}
+
+/** @param {UserAccess} user */
+export function canReadFinance(user) {
+  return user.isActive !== false && ["admin", "secretary", "fiscal"].includes(user.role);
 }
 
 /**
@@ -24,7 +41,8 @@ export function canManageClub(user) {
  */
 export function canAccessSensitiveDomain(user, teamSeasonId, domain) {
   const requiredRole = domain === "health" ? "health_staff" : "wellbeing_staff";
-  return user.role === requiredRole
+  return user.isActive !== false
+    && user.role === requiredRole
     && (user.sensitiveAssignments ?? []).some((assignment) =>
       assignment.teamSeasonId === teamSeasonId && assignment.domain === domain,
     );

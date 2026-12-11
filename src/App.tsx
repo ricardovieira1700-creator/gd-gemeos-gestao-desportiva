@@ -15,17 +15,23 @@ import { supabase } from "./lib/supabase";
 import EvolutionView, { type EvolutionTeamSeason } from "./EvolutionView";
 import ClubManagementView from "./ClubManagementView";
 import SensitiveAccessView from "./SensitiveAccessView";
+import SensitiveStaffView from "./SensitiveStaffView";
 import TrainingPlanningView from "./TrainingPlanningView";
 import EventAvailabilityEditor from "./EventAvailabilityEditor";
+import UserManagementView from "./UserManagementView";
+import { staffRoleLabel } from "./domain/staff-access.js";
+
+type StaffRole = "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
 
 type Profile = {
   id: string;
   club_id: string;
   full_name: string;
-  role: "admin" | "coach";
+  role: StaffRole;
   login_code: string;
+  is_active: boolean;
 };
-type ClubProfile = Profile & { role: "admin" | "coach" };
+type ClubProfile = Profile;
 
 type TeamSeason = {
   id: string;
@@ -200,17 +206,21 @@ function SetupScreen() {
 function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [passwordSetup, setPasswordSetup] = useState(false);
 
   useEffect(() => {
     let active = true;
+    const linkType = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type");
+    if (["invite", "recovery", "signup"].includes(linkType ?? "")) setPasswordSetup(true);
     void client.auth.getSession().then(({ data }) => {
       if (active) {
         setSession(data.session);
         setLoading(false);
       }
     });
-    const { data } = client.auth.onAuthStateChange((_event, nextSession) => {
+    const { data } = client.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") setPasswordSetup(true);
       setLoading(false);
     });
     return () => {
@@ -222,34 +232,60 @@ function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
   if (loading) {
     return <main className="center-state"><span className="loader" />A carregar a sessão…</main>;
   }
+  if (passwordSetup) return <PasswordSetupScreen client={client} />;
   if (!session) return <LoginScreen client={client} />;
   return <SignedInApp client={client} session={session} />;
 }
 
 function LoginScreen({ client }: { client: SupabaseClient<any> }) {
+  const [loginMode, setLoginMode] = useState<"email" | "club-code">("email");
   const [loginCode, setLoginCode] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const { data, error: authError } = await client.functions.invoke("login-with-club-code", {
-      body: { login_code: loginCode.trim().toUpperCase(), password },
-    });
-    if (authError || !data?.access_token || !data?.refresh_token) {
-      setBusy(false);
-      setError("Não foi possível iniciar sessão. Confirma o ID do clube e a palavra-passe.");
+    setNotice("");
+    let sessionError: { message: string } | null = null;
+    if (loginMode === "email") {
+      const { error: signInError } = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      sessionError = signInError;
+    } else {
+      const { data, error: authError } = await client.functions.invoke("login-with-club-code", {
+        body: { login_code: loginCode.trim().toUpperCase(), password },
+      });
+      if (authError || !data?.access_token || !data?.refresh_token) {
+        setBusy(false);
+        setError("Não foi possível iniciar sessão. Confirma o ID do clube e a palavra-passe.");
+        return;
+      }
+      const { error } = await client.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+      sessionError = error;
+    }
+    setBusy(false);
+    if (sessionError) setError("Não foi possível iniciar sessão. Confirma os dados de acesso.");
+  }
+
+  async function sendPasswordRecovery() {
+    if (!email.trim()) {
+      setError("Indica primeiro o email da conta.");
       return;
     }
-    const { error: sessionError } = await client.auth.setSession({
-      access_token: data.access_token,
-      refresh_token: data.refresh_token,
+    setBusy(true); setError(""); setNotice("");
+    const { error: recoveryError } = await client.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: "https://gd-gemeos.vercel.app/",
     });
     setBusy(false);
-    if (sessionError) setError("Não foi possível iniciar sessão. Confirma o ID do clube e a palavra-passe.");
+    if (recoveryError) {
+      setError("Não foi possível pedir a recuperação. Confirma o email ou tenta novamente mais tarde.");
+      return;
+    }
+    setNotice("Se existir uma conta ativa com este email, receberás uma ligação para redefinir a palavra-passe.");
   }
 
   return (
@@ -262,18 +298,11 @@ function LoginScreen({ client }: { client: SupabaseClient<any> }) {
       </div>
       <form className="login-card" onSubmit={(event) => void submit(event)}>
         <h2>Iniciar sessão</h2>
-        <label>
-          ID do clube
-          <input
-            type="text"
-            autoComplete="username"
-            autoCapitalize="characters"
-            placeholder="GG001"
-            value={loginCode}
-            onChange={(event) => setLoginCode(event.target.value.toUpperCase())}
-            required
-          />
-        </label>
+        <div className="segmented-control login-modes" role="tablist" aria-label="Método de acesso">
+          <button type="button" className={loginMode === "email" ? "selected" : ""} onClick={() => { setLoginMode("email"); setError(""); }}>Email</button>
+          <button type="button" className={loginMode === "club-code" ? "selected" : ""} onClick={() => { setLoginMode("club-code"); setError(""); }}>Código do clube</button>
+        </div>
+        {loginMode === "email" ? <label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label> : <label>ID do clube<input type="text" autoComplete="username" autoCapitalize="characters" placeholder="GG001" value={loginCode} onChange={(event) => setLoginCode(event.target.value.toUpperCase())} required /></label>}
         <label>
           Palavra-passe
           <input
@@ -285,13 +314,50 @@ function LoginScreen({ client }: { client: SupabaseClient<any> }) {
           />
         </label>
         {error && <p className="form-error" role="alert">{error}</p>}
+        {notice && <p className="notice-banner" role="status">{notice}</p>}
         <button className="button button-primary button-full" disabled={busy}>
           {busy ? "A validar…" : "Entrar"}
         </button>
-        <p className="form-hint">O ID é atribuído pela direção do clube.</p>
+        {loginMode === "email" ? <button type="button" className="text-button login-recovery" disabled={busy} onClick={() => void sendPasswordRecovery()}>Esqueci-me da palavra-passe</button> : <p className="form-hint">O ID é atribuído pela direção do clube.</p>}
       </form>
     </main>
   );
+}
+
+function PasswordSetupScreen({ client }: { client: SupabaseClient<any> }) {
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function savePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError("");
+    if (password.length < 8) { setError("A palavra-passe deve ter pelo menos 8 caracteres."); return; }
+    if (password !== confirmation) { setError("As palavras-passe não coincidem."); return; }
+    setBusy(true);
+    const { error: updateError } = await client.auth.updateUser({ password });
+    setBusy(false);
+    if (updateError) { setError("A ligação expirou ou já foi utilizada. Pede à direção para enviar outra."); return; }
+    setSaved(true);
+  }
+
+  function continueToApp() {
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    window.location.reload();
+  }
+
+  return <main className="setup-page"><form className="login-card password-setup-card" onSubmit={(event) => void savePassword(event)}>
+    <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+    <p className="eyebrow">Acesso individual · GD Gémeos</p>
+    <h2>{saved ? "Acesso preparado" : "Define a tua palavra-passe"}</h2>
+    {saved ? <><p className="muted">A palavra-passe foi guardada. Já podes entrar na área da tua função.</p><button type="button" className="button button-primary button-full" onClick={continueToApp}>Continuar</button></> : <>
+      <label>Nova palavra-passe<input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} required /></label>
+      <label>Confirmar palavra-passe<input type="password" autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} minLength={8} required /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="button button-primary button-full" disabled={busy}>{busy ? "A guardar…" : "Guardar palavra-passe"}</button>
+    </>}
+  </form></main>;
 }
 
 function SignedInApp({ client, session }: { client: SupabaseClient<any>; session: Session }) {
@@ -312,8 +378,8 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
         const cached = readLocalCache<{ profile: Profile; teamSeasons: TeamSeason[] }>(
           "gd-context-" + session.user.id,
         );
-        if (!cached || cached.profile.id !== session.user.id || cached.teamSeasons.length === 0
-          || (cached.profile.role !== "admin" && cached.profile.role !== "coach")) return false;
+        if (!cached || cached.profile.id !== session.user.id || !cached.profile.is_active || cached.teamSeasons.length === 0
+          || !["admin", "coach", "coordinator"].includes(cached.profile.role)) return false;
         setProfile(cached.profile);
         setTeamSeasons(cached.teamSeasons);
         setSelectedTeamSeasonId(cached.teamSeasons[0].id);
@@ -323,7 +389,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       };
       const { data: profileData, error: profileError } = await client
         .from("profiles")
-        .select("id, club_id, full_name, role, login_code")
+        .select("id, club_id, full_name, role, login_code, is_active")
         .eq("id", session.user.id)
         .maybeSingle();
       if (profileError || !profileData) {
@@ -336,6 +402,23 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       }
 
       const currentProfile = profileData as Profile;
+      if (!currentProfile.is_active) {
+        if (active) {
+          setError("Esta conta está desativada. Contacta a direção do clube.");
+          setLoading(false);
+        }
+        await client.auth.signOut();
+        return;
+      }
+      if (["secretary", "fiscal"].includes(currentProfile.role)) {
+        if (active) {
+          setProfile(currentProfile);
+          setTeamSeasons([]);
+          setOfflineContext(false);
+          setLoading(false);
+        }
+        return;
+      }
       const teamQuery = client
         .from("team_seasons")
         .select("id, team_id, season_id, teams(name, category), seasons(name, starts_on, ends_on)")
@@ -406,6 +489,15 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       </main>
     );
   }
+  if (profile.role === "secretary" || profile.role === "fiscal") {
+    return <StaffOnlyApp client={client} profile={profile} mode={profile.role} />;
+  }
+  if (profile.role === "health_staff" || profile.role === "wellbeing_staff") {
+    if (teamSeasons.length === 0) {
+      return <main className="center-state"><div className="message-card"><h1>Sem equipa atribuída</h1><p>A direção ainda não associou esta conta a uma equipa nesta época.</p><button className="button button-secondary" onClick={() => void client.auth.signOut()}>Terminar sessão</button></div></main>;
+    }
+    return <SensitiveStaffView client={client} profile={profile} teamSeasons={teamSeasons} />;
+  }
   if (teamSeasons.length === 0) {
     return (
       <main className="center-state">
@@ -435,6 +527,72 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       onTeamSeasonCreated={addTeamAndSelect}
     />
   );
+}
+
+function StaffOnlyApp({ client, profile, mode }: {
+  client: SupabaseClient<any>;
+  profile: Profile;
+  mode: "secretary" | "fiscal";
+}) {
+  const label = staffRoleLabel(mode);
+  return (
+    <div className="app-shell staff-only-shell">
+      <aside className="sidebar">
+        <div className="brand-lockup"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><div><strong>GD Gémeos</strong><small>Gestão do clube</small></div></div>
+        <nav className="side-nav" aria-label="Navegação principal"><span className="nav-item active"><span className="nav-icon">{mode === "fiscal" ? "▤" : "♧"}</span>{mode === "fiscal" ? "Auditoria financeira" : "Gestão administrativa"}</span></nav>
+        <div className="sidebar-bottom"><span className="season-pill">{label}</span><div className="user-card"><div className="avatar">{initials(profile.full_name)}</div><div className="user-name"><strong>{profile.full_name}</strong><small>{label}</small></div><button className="icon-button" title="Terminar sessão" onClick={() => void client.auth.signOut()}>↗</button></div></div>
+      </aside>
+      <div className="main-column">
+        <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></header>
+        <main className="page-content">
+          {mode === "secretary" ? <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={() => undefined} accessMode="secretary" /> : <FiscalFinanceView client={client} clubId={profile.club_id} />}
+        </main>
+      </div>
+      <nav className="bottom-nav" aria-label="Navegação principal"><span className="bottom-nav-item active"><span>{mode === "fiscal" ? "▤" : "♧"}</span><small>{mode === "fiscal" ? "Finanças" : "Gestão"}</small></span></nav>
+    </div>
+  );
+}
+
+function FiscalFinanceView({ client, clubId }: { client: SupabaseClient<any>; clubId: string }) {
+  const [dues, setDues] = useState<{ id: string; amount: number; due_date: string }[]>([]);
+  const [payments, setPayments] = useState<{ id: string; amount: number; paid_at: string }[]>([]);
+  const [expenses, setExpenses] = useState<{ id: string; amount: number; incurred_on: string; paid_at: string | null }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      client.from("membership_dues").select("id, amount, due_date").eq("club_id", clubId).order("due_date", { ascending: false }),
+      client.from("member_payments").select("id, amount, paid_at").eq("club_id", clubId).order("paid_at", { ascending: false }),
+      client.from("club_expenses").select("id, amount, incurred_on, paid_at").eq("club_id", clubId).order("incurred_on", { ascending: false }),
+    ]).then(([duesResult, paymentsResult, expensesResult]) => {
+      if (!active) return;
+      if (duesResult.error || paymentsResult.error || expensesResult.error) setError("Não foi possível carregar todos os totais financeiros.");
+      setDues((duesResult.data ?? []).map((item: any) => ({ ...item, amount: Number(item.amount) })));
+      setPayments((paymentsResult.data ?? []).map((item: any) => ({ ...item, amount: Number(item.amount) })));
+      setExpenses((expensesResult.data ?? []).map((item: any) => ({ ...item, amount: Number(item.amount) })));
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [client, clubId]);
+
+  const totalDues = dues.reduce((sum, item) => sum + item.amount, 0);
+  const totalReceived = payments.reduce((sum, item) => sum + item.amount, 0);
+  const totalPending = Math.max(totalDues - totalReceived, 0);
+  const totalExpenses = expenses.reduce((sum, item) => sum + item.amount, 0);
+  const currency = (amount: number) => new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(amount);
+  return <div className="page-stack fiscal-view">
+    <div className="page-title-row"><div><p className="eyebrow">Conselho Fiscal · consulta</p><h1>Auditoria financeira</h1><p className="muted">Resumo de quotas, pagamentos e despesas. Os dados pessoais dos sócios não são apresentados.</p></div></div>
+    {error && <div className="notice-banner" role="status">{error}</div>}
+    {loading ? <div className="center-inline"><span className="loader" />A carregar totais…</div> : <>
+      <section className="stats-grid fiscal-stats"><article className="stat-card"><div className="stat-card-top">Quotas registadas<span className="stat-icon">€</span></div><strong>{currency(totalDues)}</strong><small>{dues.length} registos</small></article><article className="stat-card"><div className="stat-card-top">Pagamentos recebidos<span className="stat-icon">↙</span></div><strong>{currency(totalReceived)}</strong><small>{payments.length} movimentos</small></article><article className="stat-card"><div className="stat-card-top">Por receber<span className="stat-icon">○</span></div><strong>{currency(totalPending)}</strong><small>Total de quotas menos pagamentos</small></article><article className="stat-card"><div className="stat-card-top">Despesas registadas<span className="stat-icon">↗</span></div><strong>{currency(totalExpenses)}</strong><small>{expenses.length} movimentos</small></article></section>
+      <section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Movimentos recentes</p><h2>Últimos lançamentos</h2></div></div><div className="club-due-list">{[
+        ...payments.slice(0, 8).map((item) => ({ id: `p-${item.id}`, label: "Pagamento recebido", date: item.paid_at, amount: item.amount, signed: 1 })),
+        ...expenses.slice(0, 8).map((item) => ({ id: `e-${item.id}`, label: "Despesa registada", date: item.incurred_on, amount: item.amount, signed: -1 })),
+      ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12).map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><strong>{item.label}</strong><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString("pt-PT")}</small></div><strong className="fiscal-amount">{item.signed < 0 ? "−" : "+"}{currency(item.amount)}</strong></article>)}</div></section>
+    </>}
+  </div>;
 }
 
 function ClubApp({
@@ -570,7 +728,7 @@ function ClubApp({
           <span className="season-pill">{teamSeason.seasons?.name ?? "Época"}</span>
           <div className="user-card">
             <div className="avatar">{initials(profile.full_name)}</div>
-            <div className="user-name"><strong>{profile.full_name}</strong><small>{profile.role === "admin" ? "Direção" : "Treinador"} · {profile.login_code || "ID pendente"}</small></div>
+            <div className="user-name"><strong>{profile.full_name}</strong><small>{staffRoleLabel(profile.role)} · {profile.login_code || "ID pendente"}</small></div>
             <button className="icon-button" title="Terminar sessão" onClick={() => void client.auth.signOut()}>↗</button>
           </div>
         </div>
@@ -662,10 +820,10 @@ function ClubApp({
                 />
               )}
               {tab === "clube" && profile.role === "admin" && (
-                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} />
+                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} accessMode="admin" />
               )}
               {tab === "staff" && profile.role === "admin" && (
-                <StaffView client={client} clubId={profile.club_id} profileId={profile.id} teamSeason={teamSeason} />
+                <StaffView client={client} clubId={profile.club_id} profileId={profile.id} teamSeason={teamSeason} teamSeasons={teamSeasons} />
               )}
             </>
           )}
@@ -691,13 +849,15 @@ function StaffView({
   clubId,
   profileId,
   teamSeason,
+  teamSeasons,
 }: {
   client: SupabaseClient<any>;
   clubId: string;
   profileId: string;
   teamSeason: TeamSeason;
+  teamSeasons: TeamSeason[];
 }) {
-  const [section, setSection] = useState<"coaches" | "sensitive">("coaches");
+  const [section, setSection] = useState<"users" | "coaches" | "sensitive">("users");
   const [coaches, setCoaches] = useState<CoachProfileSummary[]>([]);
   const [assignments, setAssignments] = useState<TeamAssignmentSummary[]>([]);
   const [selectedCoachId, setSelectedCoachId] = useState("");
@@ -716,7 +876,7 @@ function StaffView({
           .from("profiles")
           .select("id, full_name, login_code")
           .eq("club_id", clubId)
-          .eq("role", "coach")
+          .in("role", ["coach", "coordinator"])
           .order("full_name"),
         client
           .from("team_assignments")
@@ -787,10 +947,12 @@ function StaffView({
         title="Equipa técnica"
         subtitle={`${teamSeason.teams?.name ?? "Equipa"} · ${teamSeason.seasons?.name ?? "Época"}`}
       />
-      <div className="segmented-control evolution-tabs club-tabs" role="tablist" aria-label="Gestão de equipa e acessos">
+      <div className="segmented-control evolution-tabs club-tabs staff-tabs" role="tablist" aria-label="Gestão de equipa e acessos">
+        <button className={section === "users" ? "selected" : ""} onClick={() => setSection("users")}>Gestão de Utilizadores</button>
         <button className={section === "coaches" ? "selected" : ""} onClick={() => setSection("coaches")}>Treinadores</button>
         <button className={section === "sensitive" ? "selected" : ""} onClick={() => setSection("sensitive")}>Acessos sensíveis</button>
       </div>
+      {section === "users" && <UserManagementView client={client} clubId={clubId} teamOptions={teamSeasons.map((item) => ({ id: item.id, label: `${item.teams?.name ?? "Equipa"} · ${item.seasons?.name ?? "Época"}` }))} />}
       {section === "coaches" && <>
       {message && <div className="notice-banner" role="status">{message}</div>}
       <section className="panel roster-panel">
@@ -812,7 +974,7 @@ function StaffView({
             {assignedCoaches.map(({ id, coach }) => (
               <div className="roster-row staff-row" key={id}>
                 <span className="shirt-number">{initials(coach.full_name)}</span>
-                <span className="roster-player"><strong>{coach.full_name}</strong><small>Treinador · {coach.login_code || "ID pendente"}</small></span>
+                <span className="roster-player"><strong>{coach.full_name}</strong><small>Treinador / coordenador · {coach.login_code || "ID pendente"}</small></span>
                 <button
                   className="button button-secondary button-small"
                   disabled={busyAssignmentId === id}

@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-type StaffRole = "health_staff" | "wellbeing_staff";
 type AvailabilityStatus = "available" | "restricted" | "unavailable";
 type TeamSeason = {
   id: string;
   teams: { name: string } | null;
   seasons: { name: string } | null;
 };
-type Profile = { id: string; full_name: string; login_code: string; role: StaffRole };
+type Profile = { id: string; full_name: string; login_code: string; role: string };
 type Availability = {
   registration_id: string;
   status: AvailabilityStatus;

@@ -5,7 +5,7 @@ import type { EvolutionTeamSeason } from "./EvolutionView";
 import ClubOperationsView from "./ClubOperationsView";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
-type Member = { id: string; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean };
+type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean };
 type ClubAthlete = { id: string; full_name: string };
 type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string; payment_url: string | null };
 type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
@@ -20,11 +20,12 @@ const paymentMethods = [
   { value: "mbway", label: "MB WAY" }, { value: "other", label: "Outro" },
 ];
 
-export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated }: {
+export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated, accessMode = "admin" }: {
   client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
+  accessMode?: "admin" | "secretary";
 }) {
-  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao" | "operacoes">("equipas");
+  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao" | "operacoes">(accessMode === "secretary" ? "socios" : "equipas");
   const [members, setMembers] = useState<Member[]>([]);
   const [athletes, setAthletes] = useState<ClubAthlete[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
@@ -40,6 +41,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [teamSeasonId, setTeamSeasonId] = useState("");
 
   const [memberName, setMemberName] = useState("");
+  const [memberNumber, setMemberNumber] = useState("");
   const [memberType, setMemberType] = useState<MemberType>("associate");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberPhone, setMemberPhone] = useState("");
@@ -71,7 +73,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
       setLoading(true);
       setMessage("");
       const [memberResult, dueResult, paymentResult, communicationResult, athleteResult] = await Promise.all([
-        client.from("club_members").select("id, full_name, member_type, email, phone, team_season_id, athlete_id, active")
+        client.from("club_members").select("id, member_number, full_name, member_type, email, phone, team_season_id, athlete_id, active")
           .eq("club_id", clubId).order("full_name"),
         client.from("membership_dues").select("id, member_id, season_id, description, amount, due_date, payment_url")
           .eq("club_id", clubId).order("due_date", { ascending: false }),
@@ -179,13 +181,14 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   async function addMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
     const { error } = await client.from("club_members").insert({
-      club_id: clubId, full_name: memberName.trim(), member_type: memberType,
+      club_id: clubId, member_number: memberNumber.trim() ? Number(memberNumber) : null,
+      full_name: memberName.trim(), member_type: memberType,
       email: memberEmail.trim() || null, phone: memberPhone.trim() || null,
       team_season_id: memberTeamSeason || null, athlete_id: memberAthlete || null,
     });
     setBusy(false);
-    if (error) { setMessage("Não foi possível guardar o sócio. Confirma os dados e tenta novamente."); return; }
-    setMemberName(""); setMemberEmail(""); setMemberPhone(""); setMemberTeamSeason(""); setMemberAthlete("");
+    if (error) { setMessage(error.code === "23505" ? "Este número de sócio já está atribuído." : "Não foi possível guardar o sócio. Confirma os dados e tenta novamente."); return; }
+    setMemberName(""); setMemberNumber(""); setMemberEmail(""); setMemberPhone(""); setMemberTeamSeason(""); setMemberAthlete("");
     setMessage("Sócio registado."); setReloadCounter((value) => value + 1);
   }
 
@@ -264,19 +267,19 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 
   return (
     <div className="page-stack">
-      <div className="page-title-row"><div><p className="eyebrow">Direção · Gestão do clube</p><h1>Gestão do clube</h1><p className="muted">Equipas, sócios, quotas, pagamentos e comunicações.</p></div></div>
+      <div className="page-title-row"><div><p className="eyebrow">{accessMode === "secretary" ? "Secretaria · Gestão administrativa" : "Direção · Gestão do clube"}</p><h1>{accessMode === "secretary" ? "Gestão administrativa" : "Gestão do clube"}</h1><p className="muted">{accessMode === "secretary" ? "Sócios, quotas, pagamentos e rascunhos de comunicação." : "Equipas, sócios, quotas, pagamentos e comunicações."}</p></div></div>
       {message && <div className="notice-banner" role="status">{message}</div>}
       <div className="segmented-control evolution-tabs club-tabs" role="tablist" aria-label="Áreas de gestão do clube">
-        <button type="button" className={section === "equipas" ? "selected" : ""} onClick={() => setSection("equipas")}>Equipas</button>
+        {accessMode === "admin" && <button type="button" className={section === "equipas" ? "selected" : ""} onClick={() => setSection("equipas")}>Equipas</button>}
         <button type="button" className={section === "socios" ? "selected" : ""} onClick={() => setSection("socios")}>Sócios</button>
         <button type="button" className={section === "quotas" ? "selected" : ""} onClick={() => setSection("quotas")}>Quotas</button>
         <button type="button" className={section === "pagamentos" ? "selected" : ""} onClick={() => setSection("pagamentos")}>Pagamentos</button>
         <button type="button" className={section === "comunicacao" ? "selected" : ""} onClick={() => setSection("comunicacao")}>Comunicação</button>
-        <button type="button" className={section === "operacoes" ? "selected" : ""} onClick={() => setSection("operacoes")}>Outras áreas</button>
+        {accessMode === "admin" && <button type="button" className={section === "operacoes" ? "selected" : ""} onClick={() => setSection("operacoes")}>Outras áreas</button>}
       </div>
       {loading ? <div className="center-inline"><span className="loader" />A carregar sócios e finanças…</div> : (
         <>
-          {section === "equipas" && (
+          {accessMode === "admin" && section === "equipas" && (
             <div className="page-stack">
               <form className="panel form-panel" onSubmit={(event) => void addTeam(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Nova equipa</p><h2>Adicionar equipa ao clube</h2></div></div>
@@ -303,12 +306,14 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <div className="panel-heading"><div><p className="eyebrow">Novo registo</p><h2>Adicionar sócio</h2></div></div>
                 <div className="form-grid">
                   <label className="field-wide">Nome completo<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required maxLength={120} /></label>
+                  <label>Número de sócio<input type="number" min="1" step="1" inputMode="numeric" value={memberNumber} onChange={(event) => setMemberNumber(event.target.value)} placeholder="Automático se ficar vazio" /></label>
                   <label>Tipo<select value={memberType} onChange={(event) => setMemberType(event.target.value as MemberType)}>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
                   <label>Atleta associado<select value={memberAthlete} onChange={(event) => { const id = event.target.value; setMemberAthlete(id); const athlete = athletes.find((item) => item.id === id); if (athlete) { setMemberName(athlete.full_name); setMemberType("athlete"); } }}><option value="">Sem atleta associado</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label>
                   <label>Equipa e época<select value={memberTeamSeason} onChange={(event) => setMemberTeamSeason(event.target.value)}><option value="">Sem equipa associada</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}</select></label>
                   <label>Email<input type="email" autoComplete="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} maxLength={254} /></label>
                   <label>Telefone<input type="tel" autoComplete="tel" value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} maxLength={40} /></label>
                 </div>
+                <p className="privacy-hint">Podes indicar o número que o sócio já tem. Se deixares em branco, é atribuído automaticamente o próximo número disponível.</p>
                 <p className="privacy-hint">Guarda apenas contactos necessários para a gestão do clube. Não introduzas dados médicos ou de menores sem autorização adequada.</p>
                 <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar sócio"}</button>
               </form>
@@ -318,7 +323,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                   <div className="club-member-list">{members.map((member) => (
                     <article className="club-member-row" key={member.id}>
                       <span className="shirt-number">{member.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
-                      <div className="club-member-copy"><strong>{member.full_name}</strong><small>{typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}</small><label className="member-athlete-link">Atleta ligado<select value={member.athlete_id ?? ""} onChange={(event) => void linkMemberAthlete(member, event.target.value)}><option value="">Sem ligação</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id && item.id !== member.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label></div>
+                      <div className="club-member-copy"><strong>{member.full_name}</strong><small>N.º de sócio {member.member_number} · {typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}</small><label className="member-athlete-link">Atleta ligado<select value={member.athlete_id ?? ""} onChange={(event) => void linkMemberAthlete(member, event.target.value)}><option value="">Sem ligação</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id && item.id !== member.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label></div>
                       <span className={member.active ? "season-open-pill" : "member-inactive-pill"}>{member.active ? "Ativo" : "Inativo"}</span>
                       <button type="button" className="button button-secondary button-small" onClick={() => void toggleMember(member)}>{member.active ? "Desativar" : "Reativar"}</button>
                     </article>
@@ -413,7 +418,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
               </section>
             </div>
           )}
-          {section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} />}
+          {accessMode === "admin" && section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} />}
         </>
       )}
     </div>

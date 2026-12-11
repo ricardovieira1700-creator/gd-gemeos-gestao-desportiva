@@ -1,0 +1,279 @@
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+
+function readKeySet(envName: string): string {
+  const value = Deno.env.get(envName);
+  if (!value) return "";
+  try {
+    const keys = JSON.parse(value) as Record<string, string>;
+    return keys.default ?? "";
+  } catch {
+    return "";
+  }
+}
+
+const publishableKey = readKeySet("SUPABASE_PUBLISHABLE_KEYS") || Deno.env.get("SUPABASE_ANON_KEY") || "";
+const secretKey = readKeySet("SUPABASE_SECRET_KEYS") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const siteUrl = (Deno.env.get("APP_SITE_URL") || "https://gd-gemeos.vercel.app").replace(/\/$/, "");
+const corsOrigins = new Set(["https://gd-gemeos.vercel.app", "http://localhost:5173", "http://127.0.0.1:5173"]);
+const staffRoles = new Set([
+  "admin", "secretary", "fiscal", "coordinator", "coach", "health_staff", "wellbeing_staff",
+]);
+
+function corsHeaders(origin: string | null): Record<string, string> {
+  const acceptedOrigin = origin && (corsOrigins.has(origin)
+    || /^https:\/\/gd-gemeos-[a-z0-9-]+-gd-gemeos\.vercel\.app$/.test(origin))
+    ? origin
+    : "https://gd-gemeos.vercel.app";
+  return {
+    "Access-Control-Allow-Origin": acceptedOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+    "Cache-Control": "no-store",
+  };
+}
+
+function jsonResponse(body: unknown, status: number, headers: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...headers, "Content-Type": "application/json" },
+  });
+}
+
+function fail(message: string, status = 400): never {
+  throw Object.assign(new Error(message), { status });
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function normalizeEmail(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().toLowerCase();
+}
+
+type Body = {
+  action?: unknown;
+  club_id?: unknown;
+  target_user_id?: unknown;
+  full_name?: unknown;
+  email?: unknown;
+  role?: unknown;
+  team_season_ids?: unknown;
+  is_active?: unknown;
+};
+
+function validRole(value: unknown): value is string {
+  return typeof value === "string" && staffRoles.has(value);
+}
+
+function validTeamIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 20 || !value.every(isUuid)) {
+    fail("A lista de equipas não é válida.");
+  }
+  return [...new Set(value)];
+}
+
+async function getTargetUser(admin: SupabaseClient, clubId: string, targetId: string) {
+  const { data: target, error } = await admin.from("profiles")
+    .select("id, club_id, full_name, role, login_code, is_active")
+    .eq("id", targetId).eq("club_id", clubId).maybeSingle();
+  if (error || !target) fail("A conta não pertence a este clube.", 404);
+  return target;
+}
+
+Deno.serve(async (request: Request) => {
+  const headers = corsHeaders(request.headers.get("origin"));
+  if (request.method === "OPTIONS") return new Response("ok", { headers });
+  if (request.method !== "POST") return jsonResponse({ error: "Método não permitido." }, 405, headers);
+  if (!supabaseUrl || !publishableKey || !secretKey) {
+    console.error("User management function is missing Supabase environment variables.");
+    return jsonResponse({ error: "Serviço de gestão de contas indisponível." }, 503, headers);
+  }
+
+  try {
+    const authorization = request.headers.get("authorization") ?? "";
+    const token = authorization.replace(/^Bearer\s+/i, "");
+    if (!token || token === authorization) fail("Inicia sessão para continuar.", 401);
+
+    const bodyText = await request.text();
+    if (bodyText.length > 64_000) fail("O pedido é demasiado grande.", 413);
+    let body: Body;
+    try { body = JSON.parse(bodyText) as Body; } catch { fail("O pedido não é válido."); }
+    if (!isUuid(body.club_id)) fail("O clube não é válido.");
+    const clubId = body.club_id;
+
+    const caller = createClient(supabaseUrl, publishableKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const admin = createClient(supabaseUrl, secretKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: callerData, error: callerError } = await caller.auth.getUser();
+    if (callerError || !callerData.user) fail("A sessão expirou. Inicia sessão novamente.", 401);
+
+    const { data: actor, error: actorError } = await admin.from("profiles")
+      .select("id, club_id, role, is_active")
+      .eq("id", callerData.user.id).maybeSingle();
+    if (actorError || !actor || actor.club_id !== clubId || actor.role !== "admin" || actor.is_active !== true) {
+      fail("Só uma conta ativa da direção pode gerir utilizadores.", 403);
+    }
+
+    if (body.action === "list") {
+      const { data: profiles, error: profilesError } = await admin.from("profiles")
+        .select("id, full_name, role, login_code, is_active")
+        .eq("club_id", clubId).order("full_name");
+      if (profilesError) fail("Não foi possível carregar as contas.", 500);
+      const profileRows = profiles ?? [];
+      const userIds = profileRows.map((profile) => profile.id);
+      const { data: assignments, error: assignmentsError } = userIds.length
+        ? await admin.from("team_assignments").select("profile_id, team_season_id").in("profile_id", userIds)
+        : { data: [], error: null };
+      if (assignmentsError) fail("Não foi possível carregar as equipas atribuídas.", 500);
+      const users = await Promise.all(profileRows.map(async (profile) => {
+        const [{ data: authData }, teamRows] = await Promise.all([
+          admin.auth.admin.getUserById(profile.id),
+          Promise.resolve((assignments ?? []).filter((item) => item.profile_id === profile.id)),
+        ]);
+        return {
+          ...profile,
+          email: authData.user?.email ?? "",
+          last_sign_in_at: authData.user?.last_sign_in_at ?? null,
+          team_season_ids: teamRows.map((item) => item.team_season_id),
+        };
+      }));
+      return jsonResponse({ users }, 200, headers);
+    }
+
+    if (body.action === "invite") {
+      const fullName = typeof body.full_name === "string" ? body.full_name.trim() : "";
+      const email = normalizeEmail(body.email);
+      const role = body.role;
+      const teamSeasonIds = validTeamIds(body.team_season_ids);
+      if (!fullName || fullName.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !validRole(role)) {
+        fail("Indica um nome, email e função válidos.");
+      }
+      if (!new Set(["coach", "coordinator"]).has(role) && teamSeasonIds.length > 0) {
+        fail("Só treinadores e coordenadores podem ser associados a equipas.");
+      }
+      const redirectTo = `${siteUrl}/`;
+      const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
+      if (inviteError || !inviteData.user) {
+        console.error("Invitation failed for a club user.", inviteError?.message);
+        fail("Não foi possível enviar o convite. Confirma se este email já tem conta no clube e tenta novamente.", 409);
+      }
+      const userId = inviteData.user.id;
+      const { error: profileError } = await admin.from("profiles").insert({
+        id: userId, club_id: clubId, full_name: fullName, role, is_active: true,
+      });
+      if (profileError) {
+        await admin.auth.admin.deleteUser(userId);
+        console.error("Invited user profile could not be created.", profileError.message);
+        fail("O convite foi preparado mas não foi possível criar o perfil. Tenta novamente.", 500);
+      }
+      if (teamSeasonIds.length > 0) {
+        const { error: assignmentError } = await admin.from("team_assignments").insert(
+          teamSeasonIds.map((team_season_id) => ({ profile_id: userId, team_season_id })),
+        );
+        if (assignmentError) {
+          await admin.from("profiles").delete().eq("id", userId);
+          await admin.auth.admin.deleteUser(userId);
+          console.error("Invited user team assignments could not be created.", assignmentError.message);
+          fail("Uma das equipas selecionadas não pertence ao clube. O convite foi cancelado.");
+        }
+      }
+      return jsonResponse({ success: true }, 200, headers);
+    }
+
+    if (body.action === "update" || body.action === "set_active") {
+      if (!isUuid(body.target_user_id)) fail("A conta selecionada não é válida.");
+      const target = await getTargetUser(admin, clubId, body.target_user_id);
+      const { data: currentAssignments, error: currentAssignmentError } = await admin.from("team_assignments")
+        .select("team_season_id").eq("profile_id", target.id);
+      if (currentAssignmentError) fail("Não foi possível ler as equipas atribuídas.", 500);
+      const isActive = body.action === "set_active" ? body.is_active : target.is_active;
+      if (typeof isActive !== "boolean") fail("O estado da conta não é válido.");
+      const fullName = body.action === "set_active"
+        ? target.full_name
+        : typeof body.full_name === "string" ? body.full_name.trim() : "";
+      const role = body.action === "set_active" ? target.role : body.role;
+      const teamSeasonIds = body.action === "set_active"
+        ? (currentAssignments ?? []).map((item) => item.team_season_id)
+        : validTeamIds(body.team_season_ids);
+      if (!fullName || fullName.length > 120 || !validRole(role)) fail("Indica um nome e uma função válidos.");
+      const { data: currentAuthData, error: currentAuthError } = await admin.auth.admin.getUserById(target.id);
+      const currentEmail = currentAuthData.user?.email ?? "";
+      if (currentAuthError || !currentEmail) fail("Não foi possível localizar o email da conta.", 404);
+      const requestedEmail = body.action === "set_active" ? currentEmail : normalizeEmail(body.email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestedEmail) || requestedEmail.length > 254) fail("Indica um email válido.");
+
+      const { error: updateError } = await admin.rpc("update_staff_membership", {
+        p_club_id: clubId,
+        p_target_user_id: target.id,
+        p_actor_id: actor.id,
+        p_full_name: fullName,
+        p_role: role,
+        p_is_active: isActive,
+        p_team_season_ids: teamSeasonIds,
+      });
+      if (updateError) {
+        console.error("Staff profile update rejected.", updateError.message);
+        fail(updateError.message, 400);
+      }
+
+      const { error: authBanError } = await admin.auth.admin.updateUserById(target.id, {
+        ban_duration: isActive ? "none" : "876000h",
+      });
+      let warning = "";
+      if (authBanError) {
+        console.error("Auth ban state update failed after profile policy update.", authBanError.message);
+        warning = "As permissões na base de dados foram atualizadas, mas o bloqueio de novas sessões não foi confirmado.";
+      }
+      if (requestedEmail !== currentEmail) {
+        const { error: emailUpdateError } = await admin.auth.admin.updateUserById(target.id, {
+          email: requestedEmail,
+          email_confirm: false,
+        });
+        if (emailUpdateError) {
+          console.error("Auth email change failed after profile update.", emailUpdateError.message);
+          warning = "A função e as equipas foram atualizadas, mas não foi possível mudar o email. Mantém-se o email anterior.";
+        } else {
+          warning = "A função e as equipas foram atualizadas. O novo email aguarda confirmação da pessoa.";
+        }
+      }
+      return jsonResponse({ success: true, ...(warning ? { warning } : {}) }, 200, headers);
+    }
+
+    if (body.action === "send_password_reset") {
+      if (!isUuid(body.target_user_id)) fail("A conta selecionada não é válida.");
+      const target = await getTargetUser(admin, clubId, body.target_user_id);
+      if (!target.is_active) fail("Reativa a conta antes de pedir a redefinição da palavra-passe.");
+      const { data: authData, error: authError } = await admin.auth.admin.getUserById(target.id);
+      const email = authData.user?.email;
+      if (authError || !email) fail("Não foi possível localizar o email da conta.", 404);
+      const recoveryClient = createClient(supabaseUrl, publishableKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error: resetError } = await recoveryClient.auth.resetPasswordForEmail(email, { redirectTo: `${siteUrl}/` });
+      if (resetError) {
+        console.error("Password recovery email could not be sent.", resetError.message);
+        fail("Não foi possível enviar o email de recuperação.", 502);
+      }
+      return jsonResponse({ success: true }, 200, headers);
+    }
+
+    fail("Operação desconhecida.");
+  } catch (error) {
+    const status = typeof error === "object" && error !== null && "status" in error
+      ? Number((error as { status: unknown }).status) || 400
+      : 500;
+    if (status >= 500) console.error("User management request failed.", error);
+    return jsonResponse({ error: error instanceof Error ? error.message : "Não foi possível concluir o pedido." }, status, headers);
+  }
+});

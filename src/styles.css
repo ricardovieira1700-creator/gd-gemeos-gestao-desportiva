@@ -1306,6 +1306,48 @@ html { scroll-behavior: smooth; }
 .athlete-development-form .form-grid { margin-bottom: 11px; }
 .athlete-development-form .form-grid label { color: #aaa; }
 .athlete-development-form .form-grid input, .athlete-development-form .form-grid select, .athlete-development-form .form-grid textarea { border-color: #363636; color: #eee; background: #0e0e0e; }
+
+.login-modes { width: 100%; }
+.login-modes button { flex: 1; }
+.login-recovery { justify-self: center; }
+.password-setup-card { max-width: 430px; }
+.user-management-view .page-title-row { align-items: center; }
+.user-management-view .page-title-row .muted { max-width: 680px; line-height: 1.55; }
+.staff-user-form, .user-list-panel { padding: 20px; }
+.staff-team-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 14px; margin: 0; padding: 13px; border: 1px solid #333; border-radius: 9px; }
+.staff-team-picker legend { padding: 0 6px; color: #aaa; font-size: 10px; font-weight: 700; }
+.staff-team-picker label { display: flex; align-items: center; gap: 8px; color: #ccc; font-size: 11px; }
+.staff-team-picker input { width: 15px; min-height: 15px; accent-color: #eee; }
+.staff-email-summary { display: grid; gap: 5px; padding: 11px 12px; border: 1px solid #333; border-radius: 8px; color: #999; font-size: 10px; }
+.staff-email-summary strong { color: #eee; font-size: 12px; }
+.staff-email-summary small, .field-help { color: #929292; font-size: 10px; line-height: 1.5; }
+.staff-search { display: grid; max-width: 430px; gap: 6px; margin: 12px 0 17px; color: #aaa; font-size: 10px; font-weight: 700; }
+.staff-search input { min-height: 39px; padding: 0 11px; border: 1px solid #363636; border-radius: 7px; color: #eee; background: #0e0e0e; font-size: 12px; }
+.staff-users-list { border-top: 1px solid #2d2d2d; }
+.staff-user-card { display: flex; align-items: center; gap: 16px; padding: 15px 3px; border-bottom: 1px solid #2d2d2d; }
+.staff-user-card.is-inactive { opacity: .66; }
+.staff-user-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.staff-user-copy > small { overflow-wrap: anywhere; color: #969696; font-size: 10px; }
+.staff-user-title { display: flex; align-items: center; gap: 9px; }
+.staff-user-title > strong { font-size: 13px; }
+.staff-account-status { padding: 4px 8px; border: 1px solid #393939; border-radius: 20px; color: #aaa; font-size: 9px; font-weight: 700; }
+.staff-account-status.active { border-color: #555; color: #ddd; background: #1a1a1a; }
+.staff-user-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.user-management-view .empty-state { display: grid; gap: 5px; padding: 24px 4px; color: #888; font-size: 11px; }
+.user-management-view .empty-state strong { color: #ddd; font-size: 13px; }
+.fiscal-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fiscal-amount { white-space: nowrap; color: #ddd; font-size: 11px; }
+.staff-only-shell .bottom-nav { grid-template-columns: 1fr; }
+
+@media (max-width: 760px) {
+  .user-management-view .page-title-row { align-items: stretch; flex-direction: column; }
+  .user-management-view .page-title-row .button { width: 100%; }
+  .staff-user-form, .user-list-panel { padding: 15px; }
+  .staff-user-card { align-items: stretch; flex-direction: column; gap: 10px; }
+  .staff-user-actions { justify-content: flex-start; }
+  .staff-user-actions .button { flex: 1 1 auto; }
+  .fiscal-stats { grid-template-columns: 1fr; }
+}
 .athlete-development-list > article { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 13px; border: 1px solid #2d2d2d; background: #111; }
 .athlete-development-date { display: grid; justify-items: center; gap: 2px; padding: 6px 3px; border: 1px solid #363636; background: #191919; }
 .athlete-development-date strong { color: #eee; font-size: 10px; }

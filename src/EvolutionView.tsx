@@ -45,7 +45,7 @@ export default function EvolutionView({
   client: SupabaseClient<any>;
   teamSeason: EvolutionTeamSeason;
   teamSeasons: EvolutionTeamSeason[];
-  profile: { id: string; club_id: string; role: "admin" | "coach" };
+  profile: { id: string; club_id: string; role: "admin" | "coach" | "coordinator" | "secretary" | "fiscal" | "health_staff" | "wellbeing_staff" };
   matches: MatchInfo[];
   trainings: { id: string }[];
   onTeamSeasonChange: (id: string) => void;
