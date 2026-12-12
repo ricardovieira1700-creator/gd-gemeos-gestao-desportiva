@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.manage-club-users]
 verify_jwt = true
+
+[functions.whatsapp-automation]
+verify_jwt = false

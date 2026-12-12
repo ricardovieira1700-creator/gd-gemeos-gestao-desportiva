@@ -1437,3 +1437,30 @@ html { scroll-behavior: smooth; }
   .inventory-adjust { flex: 1 1 100%; grid-template-columns: 60px minmax(90px, 1fr) auto; }
   .ops-table { min-width: 650px; }
 }
+
+.whatsapp-automation-view { color: #ececec; }
+.whatsapp-automation-view .panel { border-color: #303030; background: #111; }
+.whatsapp-automation-view .panel-heading h2 { color: #f3f3f3; }
+.whatsapp-automation-view .muted, .whatsapp-automation-view .privacy-hint { color: #929292; }
+.whatsapp-automation-view .form-grid label { color: #b7b7b7; }
+.whatsapp-automation-view .form-grid input, .whatsapp-automation-view .form-grid select, .whatsapp-automation-view .form-grid textarea { border-color: #3a3a3a; color: #f1f1f1; background: #171717; }
+.whatsapp-automation-view .form-grid input::placeholder { color: #747474; }
+.whatsapp-campaign-row { align-items: flex-start; }
+.whatsapp-campaign-row .club-member-copy { flex: 1; }
+.whatsapp-campaign-row .club-member-copy > small { white-space: pre-wrap; }
+.whatsapp-delivery-details { margin-top: 8px; border-top: 1px solid #2d2d2d; color: #aaa; font-size: 9px; }
+.whatsapp-delivery-details summary { padding-top: 8px; cursor: pointer; color: #ddd; }
+.whatsapp-delivery-details ul { display: grid; gap: 5px; max-height: 220px; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; }
+.whatsapp-delivery-details li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid #292929; }
+.whatsapp-delivery-details li span:last-child { color: #888; text-align: right; }
+.member-communication-actions { display: grid; justify-items: start; gap: 6px; }
+.member-communication-actions .season-open-pill, .member-communication-actions .member-inactive-pill { white-space: nowrap; }
+
+@media (max-width: 700px) {
+  .whatsapp-automation-view .page-title-row { align-items: stretch; }
+  .whatsapp-campaign-row { align-items: stretch; flex-direction: column; }
+  .whatsapp-campaign-row > .button { align-self: flex-start; }
+  .whatsapp-delivery-details li { flex-direction: column; gap: 3px; }
+  .whatsapp-delivery-details li span:last-child { text-align: left; }
+  .member-communication-actions { margin-left: 47px; }
+}

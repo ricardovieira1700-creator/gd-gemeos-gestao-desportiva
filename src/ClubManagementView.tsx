@@ -3,13 +3,20 @@ import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
 import ClubOperationsView from "./ClubOperationsView";
+import WhatsAppAutomationView from "./WhatsAppAutomationView";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
-type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean };
+type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean; whatsapp_opt_in_at: string | null; whatsapp_opt_out_at: string | null };
 type ClubAthlete = { id: string; full_name: string };
 type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string; payment_url: string | null };
 type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
 type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; team_season_id: string | null; active_only: boolean; created_at: string };
+
+function hasCurrentWhatsAppConsent(member: Pick<Member, "whatsapp_opt_in_at" | "whatsapp_opt_out_at">) {
+  return Boolean(member.whatsapp_opt_in_at)
+    && (!member.whatsapp_opt_out_at
+      || Date.parse(member.whatsapp_opt_in_at!) > Date.parse(member.whatsapp_opt_out_at));
+}
 
 const memberTypes: { value: MemberType; label: string }[] = [
   { value: "associate", label: "Sócio" }, { value: "athlete", label: "Atleta" },
@@ -25,7 +32,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
   accessMode?: "admin" | "secretary";
 }) {
-  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao" | "operacoes">(accessMode === "secretary" ? "socios" : "equipas");
+  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao" | "mensagens-auto" | "operacoes">(accessMode === "secretary" ? "socios" : "equipas");
   const [members, setMembers] = useState<Member[]>([]);
   const [athletes, setAthletes] = useState<ClubAthlete[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
@@ -45,6 +52,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [memberType, setMemberType] = useState<MemberType>("associate");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberPhone, setMemberPhone] = useState("");
+  const [memberWhatsappOptIn, setMemberWhatsappOptIn] = useState(false);
   const [memberTeamSeason, setMemberTeamSeason] = useState("");
   const [memberAthlete, setMemberAthlete] = useState("");
 
@@ -73,14 +81,14 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
       setLoading(true);
       setMessage("");
       const [memberResult, dueResult, paymentResult, communicationResult, athleteResult] = await Promise.all([
-        client.from("club_members").select("id, member_number, full_name, member_type, email, phone, team_season_id, athlete_id, active")
+        client.from("club_members").select("id, member_number, full_name, member_type, email, phone, team_season_id, athlete_id, active, whatsapp_opt_in_at, whatsapp_opt_out_at")
           .eq("club_id", clubId).order("full_name"),
         client.from("membership_dues").select("id, member_id, season_id, description, amount, due_date, payment_url")
           .eq("club_id", clubId).order("due_date", { ascending: false }),
         client.from("member_payments").select("id, membership_due_id, amount, paid_at, method, reference")
           .eq("club_id", clubId).order("paid_at", { ascending: false }),
         client.from("club_communications").select("id, title, body, audience_member_type, team_season_id, active_only, created_at")
-          .eq("club_id", clubId).order("created_at", { ascending: false }),
+          .eq("club_id", clubId).eq("status", "draft").order("created_at", { ascending: false }),
         client.from("athletes").select("id, full_name").eq("club_id", clubId).order("full_name"),
       ]);
       if (!active) return;
@@ -184,11 +192,12 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
       club_id: clubId, member_number: memberNumber.trim() ? Number(memberNumber) : null,
       full_name: memberName.trim(), member_type: memberType,
       email: memberEmail.trim() || null, phone: memberPhone.trim() || null,
+      whatsapp_opt_in_at: memberWhatsappOptIn ? new Date().toISOString() : null,
       team_season_id: memberTeamSeason || null, athlete_id: memberAthlete || null,
     });
     setBusy(false);
     if (error) { setMessage(error.code === "23505" ? "Este número de sócio já está atribuído." : "Não foi possível guardar o sócio. Confirma os dados e tenta novamente."); return; }
-    setMemberName(""); setMemberNumber(""); setMemberEmail(""); setMemberPhone(""); setMemberTeamSeason(""); setMemberAthlete("");
+    setMemberName(""); setMemberNumber(""); setMemberEmail(""); setMemberPhone(""); setMemberWhatsappOptIn(false); setMemberTeamSeason(""); setMemberAthlete("");
     setMessage("Sócio registado."); setReloadCounter((value) => value + 1);
   }
 
@@ -205,6 +214,27 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     if (error) { setMessage("Não foi possível atualizar o estado do sócio."); return; }
     setMembers((current) => current.map((item) => item.id === member.id ? { ...item, active: !member.active } : item));
     setMessage(member.active ? "Sócio marcado como inativo." : "Sócio reativado.");
+  }
+
+  async function updateMemberWhatsAppConsent(member: Member, optedIn: boolean) {
+    const prompt = optedIn
+      ? `Confirmas que ${member.full_name} autorizou receber mensagens do clube por WhatsApp?`
+      : `Marcar ${member.full_name} como sem autorização para receber mensagens por WhatsApp?`;
+    if (!window.confirm(prompt)) return;
+    setBusy(true); setMessage("");
+    const now = new Date().toISOString();
+    const { error } = await client.from("club_members").update({
+      whatsapp_opt_in_at: optedIn ? now : member.whatsapp_opt_in_at,
+      whatsapp_opt_out_at: optedIn ? null : now,
+    }).eq("id", member.id);
+    setBusy(false);
+    if (error) { setMessage("Não foi possível atualizar a autorização de WhatsApp."); return; }
+    setMembers((current) => current.map((item) => item.id === member.id ? {
+      ...item,
+      whatsapp_opt_in_at: optedIn ? now : item.whatsapp_opt_in_at,
+      whatsapp_opt_out_at: optedIn ? null : now,
+    } : item));
+    setMessage(optedIn ? "Autorização de WhatsApp registada." : "O sócio foi removido dos envios automáticos.");
   }
 
   async function addDue(event: FormEvent<HTMLFormElement>) {
@@ -275,6 +305,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
         <button type="button" className={section === "quotas" ? "selected" : ""} onClick={() => setSection("quotas")}>Quotas</button>
         <button type="button" className={section === "pagamentos" ? "selected" : ""} onClick={() => setSection("pagamentos")}>Pagamentos</button>
         <button type="button" className={section === "comunicacao" ? "selected" : ""} onClick={() => setSection("comunicacao")}>Comunicação</button>
+        <button type="button" className={section === "mensagens-auto" ? "selected" : ""} onClick={() => setSection("mensagens-auto")}>Mensagens automáticas</button>
         {accessMode === "admin" && <button type="button" className={section === "operacoes" ? "selected" : ""} onClick={() => setSection("operacoes")}>Outras áreas</button>}
       </div>
       {loading ? <div className="center-inline"><span className="loader" />A carregar sócios e finanças…</div> : (
@@ -312,8 +343,9 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                   <label>Equipa e época<select value={memberTeamSeason} onChange={(event) => setMemberTeamSeason(event.target.value)}><option value="">Sem equipa associada</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}</select></label>
                   <label>Email<input type="email" autoComplete="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} maxLength={254} /></label>
                   <label>Telefone<input type="tel" autoComplete="tel" value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} maxLength={40} /></label>
+                  <label className="checkbox-field field-wide"><input type="checkbox" checked={memberWhatsappOptIn} onChange={(event) => setMemberWhatsappOptIn(event.target.checked)} />Registar autorização explícita para mensagens automáticas por WhatsApp</label>
                 </div>
-                <p className="privacy-hint">Podes indicar o número que o sócio já tem. Se deixares em branco, é atribuído automaticamente o próximo número disponível.</p>
+                <p className="privacy-hint">Podes indicar o número que o sócio já tem. Se deixares em branco, é atribuído automaticamente o próximo número disponível. Só regista a autorização para WhatsApp se o sócio a tiver dado.</p>
                 <p className="privacy-hint">Guarda apenas contactos necessários para a gestão do clube. Não introduzas dados médicos ou de menores sem autorização adequada.</p>
                 <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar sócio"}</button>
               </form>
@@ -324,6 +356,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                     <article className="club-member-row" key={member.id}>
                       <span className="shirt-number">{member.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
                       <div className="club-member-copy"><strong>{member.full_name}</strong><small>N.º de sócio {member.member_number} · {typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}</small><label className="member-athlete-link">Atleta ligado<select value={member.athlete_id ?? ""} onChange={(event) => void linkMemberAthlete(member, event.target.value)}><option value="">Sem ligação</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id && item.id !== member.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label></div>
+                      <div className="member-communication-actions"><span className={hasCurrentWhatsAppConsent(member) ? "season-open-pill" : "member-inactive-pill"}>{hasCurrentWhatsAppConsent(member) ? "WhatsApp autorizado" : "Sem autorização WhatsApp"}</span><button type="button" className="button button-secondary button-small" disabled={busy} onClick={() => void updateMemberWhatsAppConsent(member, !hasCurrentWhatsAppConsent(member))}>{hasCurrentWhatsAppConsent(member) ? "Remover autorização" : "Registar autorização"}</button></div>
                       <span className={member.active ? "season-open-pill" : "member-inactive-pill"}>{member.active ? "Ativo" : "Inativo"}</span>
                       <button type="button" className="button button-secondary button-small" onClick={() => void toggleMember(member)}>{member.active ? "Desativar" : "Reativar"}</button>
                     </article>
@@ -417,6 +450,16 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 )}
               </section>
             </div>
+          )}
+
+          {section === "mensagens-auto" && (
+            <WhatsAppAutomationView
+              client={client}
+              clubId={clubId}
+              profileId={profileId}
+              teamSeasons={teamSeasons}
+              accessMode={accessMode}
+            />
           )}
           {accessMode === "admin" && section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} />}
         </>
