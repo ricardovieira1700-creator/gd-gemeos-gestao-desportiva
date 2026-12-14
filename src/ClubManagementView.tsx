@@ -10,7 +10,7 @@ type Member = { id: string; member_number: number; full_name: string; member_typ
 type ClubAthlete = { id: string; full_name: string };
 type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string; payment_url: string | null };
 type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
-type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; team_season_id: string | null; active_only: boolean; created_at: string };
+type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; audience_filter: string; active_only: boolean; created_at: string };
 
 function hasCurrentWhatsAppConsent(member: Pick<Member, "whatsapp_opt_in_at" | "whatsapp_opt_out_at" | "whatsapp_opt_in_source" | "whatsapp_opt_in_purpose">) {
   return Boolean(member.whatsapp_opt_in_at)
@@ -78,8 +78,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 
   const [communicationTitle, setCommunicationTitle] = useState("");
   const [communicationBody, setCommunicationBody] = useState("");
-  const [audienceType, setAudienceType] = useState<MemberType | "">("");
-  const [audienceTeamSeason, setAudienceTeamSeason] = useState("");
+  const [audienceType, setAudienceType] = useState<MemberType | "" | "arrears">("");
   const [activeOnly, setActiveOnly] = useState(true);
 
   useEffect(() => {
@@ -94,7 +93,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
           .eq("club_id", clubId).order("due_date", { ascending: false }),
         client.from("member_payments").select("id, membership_due_id, amount, paid_at, method, reference")
           .eq("club_id", clubId).order("paid_at", { ascending: false }),
-        client.from("club_communications").select("id, title, body, audience_member_type, team_season_id, active_only, created_at")
+        client.from("club_communications").select("id, title, body, audience_member_type, audience_filter, active_only, created_at")
           .eq("club_id", clubId).eq("status", "draft").order("created_at", { ascending: false }),
         client.from("athletes").select("id, full_name").eq("club_id", clubId).order("full_name"),
       ]);
@@ -129,12 +128,18 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const selectedPaymentDue = dues.find((due) => due.id === paymentDue);
   const selectedPaymentBalance = selectedPaymentDue ? Math.max(0, selectedPaymentDue.amount - (paymentsByDue.get(selectedPaymentDue.id) ?? 0)) : 0;
   const paymentDueOptions = dues.filter((due) => due.amount - (paymentsByDue.get(due.id) ?? 0) > 0);
+  const today = localDate();
+  const membersWithOverdueDues = useMemo(() => new Set(
+    dues.filter((due) => due.due_date < today && due.amount - (paymentsByDue.get(due.id) ?? 0) > 0)
+      .map((due) => due.member_id),
+  ), [dues, paymentsByDue, today]);
   const targetMembers = useMemo(() => members.filter((member) => {
     if (activeOnly && !member.active) return false;
-    if (audienceType && member.member_type !== audienceType) return false;
-    if (audienceTeamSeason && member.team_season_id !== audienceTeamSeason) return false;
+    if (audienceType === "arrears") {
+      if (member.member_type !== "associate" || !membersWithOverdueDues.has(member.id)) return false;
+    } else if (audienceType && member.member_type !== audienceType) return false;
     return true;
-  }), [members, activeOnly, audienceType, audienceTeamSeason]);
+  }), [members, activeOnly, audienceType, membersWithOverdueDues]);
 
   async function addTeam(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -294,7 +299,9 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     event.preventDefault(); setBusy(true); setMessage("");
     const { error } = await client.from("club_communications").insert({
       club_id: clubId, title: communicationTitle.trim(), body: communicationBody.trim(),
-      audience_member_type: audienceType || null, team_season_id: audienceTeamSeason || null,
+      audience_member_type: audienceType === "arrears" ? "associate" : audienceType || null,
+      audience_filter: audienceType === "arrears" ? "arrears" : "all",
+      team_season_id: null,
       active_only: activeOnly, status: "draft", created_by: profileId,
     });
     setBusy(false);
@@ -448,8 +455,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <div className="panel-heading"><div><p className="eyebrow">Comunicação segmentada</p><h2>Novo rascunho</h2></div><span className="count-pill">{targetMembers.length} destinatários</span></div>
                 <div className="form-grid">
                   <label className="field-wide">Assunto<input value={communicationTitle} onChange={(event) => setCommunicationTitle(event.target.value)} required maxLength={140} /></label>
-                  <label>Tipo de sócio<select value={audienceType} onChange={(event) => setAudienceType(event.target.value as MemberType | "")}><option value="">Todos os tipos</option>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
-                  <label>Equipa e época<select value={audienceTeamSeason} onChange={(event) => setAudienceTeamSeason(event.target.value)}><option value="">Todas as equipas</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}</select></label>
+                  <label className="field-wide">Destinatários<select value={audienceType} onChange={(event) => setAudienceType(event.target.value as MemberType | "" | "arrears")}><option value="">Todos os tipos</option>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}<option value="arrears">Sócios com quotas em atraso</option></select></label>
                   <label className="field-wide">Mensagem<textarea value={communicationBody} onChange={(event) => setCommunicationBody(event.target.value)} required rows={6} maxLength={5000} /></label>
                   <label className="checkbox-field field-wide"><input type="checkbox" checked={activeOnly} onChange={(event) => setActiveOnly(event.target.checked)} />Incluir apenas sócios ativos</label>
                 </div>
@@ -459,7 +465,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Mensagens preparadas</p><h2>Rascunhos guardados</h2></div><span className="count-pill">{communications.length}</span></div>
                 {communications.length === 0 ? <EmptyState title="Ainda sem rascunhos" detail="As mensagens guardadas e os respetivos segmentos aparecem aqui." /> : (
-                  <div className="club-due-list">{communications.map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><span className="event-type">Rascunho · {typeLabel(item.audience_member_type)}{item.active_only ? " · só ativos" : " · inclui inativos"}{item.team_season_id ? ` · ${teamLabel(teamSeasons, item.team_season_id)}` : " · todas as equipas"}</span><strong>{item.title}</strong><small>{item.body}</small><small>Criado em {formatDate(item.created_at.slice(0, 10))}</small><button type="button" className="button button-secondary button-small" onClick={() => shareCommunication(item, setMessage)}>Preparar no WhatsApp</button></div></article>)}</div>
+                  <div className="club-due-list">{communications.map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><span className="event-type">Rascunho · {item.audience_filter === "arrears" ? "Sócios com quotas em atraso" : typeLabel(item.audience_member_type)}{item.active_only ? " · só ativos" : " · inclui inativos"}</span><strong>{item.title}</strong><small>{item.body}</small><small>Criado em {formatDate(item.created_at.slice(0, 10))}</small><button type="button" className="button button-secondary button-small" onClick={() => shareCommunication(item, setMessage)}>Preparar no WhatsApp</button></div></article>)}</div>
                 )}
               </section>
             </div>
