@@ -18,7 +18,7 @@ const secretKey = readKeySet("SUPABASE_SECRET_KEYS") || Deno.env.get("SUPABASE_S
 const siteUrl = (Deno.env.get("APP_SITE_URL") || "https://gd-gemeos.vercel.app").replace(/\/$/, "");
 const corsOrigins = new Set(["https://gd-gemeos.vercel.app", "http://localhost:5173", "http://127.0.0.1:5173"]);
 const staffRoles = new Set([
-  "admin", "secretary", "fiscal", "coordinator", "coach", "health_staff", "wellbeing_staff",
+  "admin", "director_sport", "secretary", "fiscal", "coordinator", "coach", "health_staff", "wellbeing_staff",
 ]);
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -121,8 +121,8 @@ Deno.serve(async (request: Request) => {
     const { data: actor, error: actorError } = await admin.from("profiles")
       .select("id, club_id, role, is_active")
       .eq("id", callerData.user.id).maybeSingle();
-    if (actorError || !actor || actor.club_id !== clubId || actor.role !== "admin" || actor.is_active !== true) {
-      fail("Só uma conta ativa da direção pode gerir utilizadores.", 403);
+    if (actorError || !actor || actor.id !== "565e3d28-60ca-4e92-a627-d6b8ca846b2c" || actor.club_id !== clubId || actor.is_active !== true) {
+      fail("Só a conta principal autorizada pode gerir utilizadores.", 403);
     }
 
     if (body.action === "list") {
