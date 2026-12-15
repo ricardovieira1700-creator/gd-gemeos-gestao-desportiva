@@ -21,7 +21,7 @@ export function canManageClub(user) {
 
 /** @param {UserAccess} user */
 export function canManageUsers(user) {
-  return user.role === "admin" && user.isActive !== false;
+  return false; // Account management is authorized by the server against the primary account UID.
 }
 
 /** @param {UserAccess} user */
