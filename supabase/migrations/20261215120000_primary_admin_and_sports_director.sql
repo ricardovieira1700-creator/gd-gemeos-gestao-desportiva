@@ -146,3 +146,33 @@ $$;
 
 revoke all on function public.update_staff_membership(uuid, uuid, uuid, text, text, boolean, uuid[]) from public, anon, authenticated;
 grant execute on function public.update_staff_membership(uuid, uuid, uuid, text, text, boolean, uuid[]) to service_role;
+
+-- Prevent service-role account creation from assigning a coach to another club's team.
+create or replace function private.ensure_team_assignment_role_scope()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  target_role text;
+  target_active boolean;
+  profile_club_id uuid;
+  team_club_id uuid;
+begin
+  select p.role::text, p.is_active, p.club_id, t.club_id
+    into target_role, target_active, profile_club_id, team_club_id
+  from public.profiles p
+  join public.team_seasons ts on ts.id = new.team_season_id
+  join public.teams t on t.id = ts.team_id
+  where p.id = new.profile_id;
+
+  if target_role is null or profile_club_id is null or team_club_id is null
+     or profile_club_id <> team_club_id or not target_active
+     or target_role not in ('coach', 'coordinator') then
+    raise exception 'Só treinadores e coordenadores ativos podem ser associados a equipas do seu clube.';
+  end if;
+
+  return new;
+end;
+$$;
