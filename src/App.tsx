@@ -373,8 +373,11 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     async function loadContext() {
       setLoading(true);
       setError("");
+      const currentRole = (await client.from("profiles").select("role").eq("id", session.user.id).maybeSingle()).data?.role;
       const restoreCachedContext = () => {
-        if (navigator.onLine) return false;
+        // Coach access must be revalidated online so revoked team assignments cannot
+        // remain available through a stale offline profile cache.
+        if (navigator.onLine || currentRole === "coach") return false;
         const cached = readLocalCache<{ profile: Profile; teamSeasons: TeamSeason[] }>(
           "gd-context-" + session.user.id,
         );
@@ -650,7 +653,7 @@ function ClubApp({
 
       if (!active) return;
       const errors = [rosterResult.error, trainingResult.error, matchResult.error].filter(Boolean);
-      if (errors.length > 0 && !navigator.onLine) {
+      if (errors.length > 0 && !navigator.onLine && profile.role !== "coach") {
         const cached = readLocalCache<{
           registrations: Registration[];
           trainings: TrainingSession[];
@@ -679,7 +682,7 @@ function ClubApp({
       setRegistrations(nextRegistrations);
       setTrainings(nextTrainings);
       setMatches(nextMatches);
-      if (errors.length === 0) {
+      if (errors.length === 0 && profile.role !== "coach") {
         writeLocalCache("gd-team-data-" + teamSeason.id, {
           registrations: nextRegistrations,
           trainings: nextTrainings,
