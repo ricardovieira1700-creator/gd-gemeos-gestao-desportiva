@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(11);
+select plan(12);
 
 do $$
 declare
@@ -67,6 +67,17 @@ begin
     98
   );
 
+  insert into public.athletes (id, club_id, full_name)
+  values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', club_uuid, 'Atleta de outra equipa RLS teste');
+
+  insert into public.registrations (id, athlete_id, team_season_id, shirt_number)
+  values (
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    other_team_season_uuid,
+    99
+  );
+
   insert into public.training_sessions (team_season_id, title, starts_at)
   values
     (senior_team_season_uuid, 'Treino Sénior RLS', now() + interval '1 day'),
@@ -88,6 +99,12 @@ select is(
   (select count(*)::integer from public.training_sessions),
   1,
   'treinador só vê treinos da sua equipa'
+);
+
+select is(
+  (select count(*)::integer from public.registrations),
+  1,
+  'treinador só vê atletas inscritos na sua equipa'
 );
 
 update public.training_sessions
