@@ -18,6 +18,15 @@ test("direção administra o clube e acede a todas as equipas", () => {
   assert.equal(canAccessTeamSeason(user, "seniores-2026-27"), true);
 });
 
+test("diretor desportivo acede a todas as equipas sem gerir contas ou finanças", () => {
+  const user = { role: "director_sport", assignedTeamSeasonIds: [] };
+  assert.equal(canAccessTeamSeason(user, "seniores"), true);
+  assert.equal(canAccessTeamSeason(user, "sub-17"), true);
+  assert.equal(canManageUsers(user), false);
+  assert.equal(canManageFinance(user), false);
+  assert.equal(canReadFinance(user), false);
+});
+
 test("coordenadores só acedem às equipas atribuídas e podem planear nelas", () => {
   const user = { role: "coordinator", assignedTeamSeasonIds: ["sub-17"] };
   assert.equal(canAccessTeamSeason(user, "sub-17"), true);
