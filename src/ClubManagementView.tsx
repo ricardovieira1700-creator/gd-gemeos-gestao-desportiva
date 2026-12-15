@@ -61,9 +61,6 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [memberWhatsappOptIn, setMemberWhatsappOptIn] = useState(false);
   const [memberWhatsappSource, setMemberWhatsappSource] = useState("");
   const [memberWhatsappPurpose, setMemberWhatsappPurpose] = useState("Informações e avisos do Grupo Desportivo de Gémeos");
-  const [memberTeamSeason, setMemberTeamSeason] = useState("");
-  const [memberAthlete, setMemberAthlete] = useState("");
-
   const [dueMember, setDueMember] = useState("");
   const [dueSeason, setDueSeason] = useState("");
   const [dueDescription, setDueDescription] = useState("Quota");
@@ -260,11 +257,11 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
       whatsapp_opt_in_at: memberWhatsappOptIn ? new Date().toISOString() : null,
       whatsapp_opt_in_source: memberWhatsappOptIn ? memberWhatsappSource.trim() : null,
       whatsapp_opt_in_purpose: memberWhatsappOptIn ? memberWhatsappPurpose.trim() : null,
-      team_season_id: memberTeamSeason || null, athlete_id: memberAthlete || null,
+      team_season_id: null, athlete_id: null,
     });
     setBusy(false);
     if (error) { setMessage(error.code === "23505" ? "Este número de sócio já está atribuído." : "Não foi possível guardar o sócio. Confirma os dados e tenta novamente."); return; }
-    setMemberName(""); setMemberNumber(""); setMemberEmail(""); setMemberPhone(""); setMemberDateOfBirth(""); setMemberRenewalDate(""); setMemberWhatsappOptIn(false); setMemberWhatsappSource(""); setMemberWhatsappPurpose("Informações e avisos do Grupo Desportivo de Gémeos"); setMemberTeamSeason(""); setMemberAthlete("");
+    setMemberName(""); setMemberNumber(""); setMemberEmail(""); setMemberPhone(""); setMemberDateOfBirth(""); setMemberRenewalDate(""); setMemberWhatsappOptIn(false); setMemberWhatsappSource(""); setMemberWhatsappPurpose("Informações e avisos do Grupo Desportivo de Gémeos");
     setMessage("Sócio registado."); setReloadCounter((value) => value + 1);
   }
 
@@ -433,8 +430,6 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                   <label className="field-wide">Nome completo<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required maxLength={120} /></label>
                   <label>Número de sócio<input type="number" min="1" step="1" inputMode="numeric" value={memberNumber} onChange={(event) => setMemberNumber(event.target.value)} placeholder="Automático se ficar vazio" /></label>
                   <label>Tipo<select value={memberType} onChange={(event) => setMemberType(event.target.value as MemberType)}>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
-                  <label>Atleta associado<select value={memberAthlete} onChange={(event) => { const id = event.target.value; setMemberAthlete(id); const athlete = athletes.find((item) => item.id === id); if (athlete) { setMemberName(athlete.full_name); setMemberType("athlete"); } }}><option value="">Sem atleta associado</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label>
-                  <label>Equipa e época<select value={memberTeamSeason} onChange={(event) => setMemberTeamSeason(event.target.value)}><option value="">Sem equipa associada</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}</select></label>
                   <label>Email<input type="email" autoComplete="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} maxLength={254} /></label>
                   <label>Telefone<input type="tel" autoComplete="tel" value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} maxLength={40} /></label>
                   <label>Data de nascimento<input type="date" value={memberDateOfBirth} onChange={(event) => setMemberDateOfBirth(event.target.value)} /></label>
