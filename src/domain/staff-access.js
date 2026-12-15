@@ -1,5 +1,6 @@
 export const STAFF_ROLES = Object.freeze([
   "admin",
+  "director_sport",
   "secretary",
   "fiscal",
   "coordinator",
@@ -9,7 +10,8 @@ export const STAFF_ROLES = Object.freeze([
 ]);
 
 const STAFF_ROLE_LABELS = Object.freeze({
-  admin: "Direção / Administração",
+  admin: "Direção",
+  director_sport: "Diretor desportivo",
   secretary: "Secretaria",
   fiscal: "Conselho Fiscal",
   coordinator: "Coordenador de escalão",
@@ -30,7 +32,7 @@ export function staffRoleLabel(role) {
 
 /** @param {string} role */
 export function canManageUserAccounts(role) {
-  return role === "admin";
+  return false; // Account management is bound to the immutable primary auth user ID on the server.
 }
 
 /** @param {string} role */
