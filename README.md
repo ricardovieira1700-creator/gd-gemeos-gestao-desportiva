@@ -19,6 +19,7 @@ Requer Node.js 20.19 ou superior e pnpm.
 3. Preenche VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY com os valores do projeto Supabase.
 4. Aplica por ordem as migrações em supabase/migrations.
 5. Publica a Edge Function login-with-club-code com a verificação JWT da função desativada.
+6. Publica a Edge Function manage-club-users e configura o segredo `PRIMARY_ADMIN_USER_ID` com o UUID da conta de administrador principal. Sem esse segredo, a gestão de contas fica bloqueada por segurança.
 6. Cria os utilizadores em Supabase Auth e associa cada um a um perfil. A direção usa admin; treinadores usam coach. Os perfis profissionais podem usar health_staff ou wellbeing_staff.
 7. Associa os treinadores à equipa Sénior de 2026/2027 em public.team_assignments.
 8. Inicia o servidor com pnpm dev.
