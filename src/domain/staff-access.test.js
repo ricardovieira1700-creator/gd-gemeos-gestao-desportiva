@@ -10,7 +10,7 @@ import {
 } from "./staff-access.js";
 
 test("only internal staff roles are valid account profiles", () => {
-  for (const role of ["admin", "secretary", "fiscal", "coordinator", "coach"]) {
+  for (const role of ["admin", "director_sport", "secretary", "fiscal", "coordinator", "coach"]) {
     assert.equal(isInternalStaffRole(role), true);
   }
   assert.equal(isInternalStaffRole("athlete"), false);
@@ -18,8 +18,9 @@ test("only internal staff roles are valid account profiles", () => {
   assert.equal(isInternalStaffRole("parent"), false);
 });
 
-test("only direction can manage user accounts", () => {
-  assert.equal(canManageUserAccounts("admin"), true);
+test("client-side role alone never grants account management", () => {
+  assert.equal(canManageUserAccounts("admin"), false);
+  assert.equal(canManageUserAccounts("director_sport"), false);
   for (const role of ["secretary", "fiscal", "coordinator", "coach"]) {
     assert.equal(canManageUserAccounts(role), false);
   }
