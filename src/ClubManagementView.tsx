@@ -7,7 +7,7 @@ import WhatsAppAutomationView from "./WhatsAppAutomationView";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
 type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean; date_of_birth: string | null; membership_renewal_date: string | null; whatsapp_opt_in_at: string | null; whatsapp_opt_out_at: string | null; whatsapp_opt_in_source: string | null; whatsapp_opt_in_purpose: string | null };
-type ClubAthlete = { id: string; full_name: string };
+type ClubAthlete = { id: string; full_name: string; date_of_birth: string | null };
 type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string; payment_url: string | null };
 type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
 type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; audience_filter: string; active_only: boolean; created_at: string };
@@ -30,12 +30,13 @@ const paymentMethods = [
   { value: "mbway", label: "MB WAY" }, { value: "other", label: "Outro" },
 ];
 
-export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated, accessMode = "admin" }: {
+export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated, onTeamSeasonDeleted, accessMode = "admin" }: {
   client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
+  onTeamSeasonDeleted?: (teamId: string) => void;
   accessMode?: "admin" | "secretary";
 }) {
-  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes">(accessMode === "secretary" ? "socios" : "equipas");
+  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "formacao" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes">(accessMode === "secretary" ? "socios" : "equipas");
   const [members, setMembers] = useState<Member[]>([]);
   const [athletes, setAthletes] = useState<ClubAthlete[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
@@ -69,6 +70,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [dueAmount, setDueAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [duePaymentUrl, setDuePaymentUrl] = useState("");
+  const [youthFeeMonth, setYouthFeeMonth] = useState(localDate().slice(0, 7));
 
   const [paymentDue, setPaymentDue] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -95,7 +97,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
           .eq("club_id", clubId).order("paid_at", { ascending: false }),
         client.from("club_communications").select("id, title, body, audience_member_type, audience_filter, active_only, created_at")
           .eq("club_id", clubId).eq("status", "draft").order("created_at", { ascending: false }),
-        client.from("athletes").select("id, full_name").eq("club_id", clubId).order("full_name"),
+        client.from("athletes").select("id, full_name, date_of_birth").eq("club_id", clubId).order("full_name"),
       ]);
       if (!active) return;
       if (memberResult.error || dueResult.error || paymentResult.error || communicationResult.error) {
@@ -129,6 +131,37 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const selectedPaymentBalance = selectedPaymentDue ? Math.max(0, selectedPaymentDue.amount - (paymentsByDue.get(selectedPaymentDue.id) ?? 0)) : 0;
   const paymentDueOptions = dues.filter((due) => due.amount - (paymentsByDue.get(due.id) ?? 0) > 0);
   const today = localDate();
+  const youthMembers = useMemo(() => members.filter((member) => isYouthMember(member, athletes, teamSeasons, today)), [members, athletes, teamSeasons, today]);
+  const youthMonthDescription = `Mensalidade · ${youthFeeMonth}`;
+  const youthFeeRows = useMemo(() => youthMembers.map((member) => {
+    const memberDues = dues.filter((due) => due.member_id === member.id && due.description === youthMonthDescription);
+    const amount = memberDues.reduce((sum, due) => sum + due.amount, 0);
+    const paid = memberDues.reduce((sum, due) => sum + (paymentsByDue.get(due.id) ?? 0), 0);
+    const balance = Math.max(0, amount - paid);
+    const status = memberDues.length === 0 ? "Não emitida" : balance <= 0 ? "Paga" : paid > 0 ? "Parcial" : memberDues.some((due) => due.due_date < today) ? "Em atraso" : "Pendente";
+    return { member, memberDues, amount, paid, balance, status };
+  }), [youthMembers, dues, youthMonthDescription, paymentsByDue, today]);
+  const youthFeeSummary = useMemo(() => ({
+    paid: youthFeeRows.filter((row) => row.status === "Paga").length,
+    overdue: youthFeeRows.filter((row) => row.status === "Em atraso").length,
+    outstanding: youthFeeRows.filter((row) => row.balance > 0 && row.status !== "Não emitida").length,
+  }), [youthFeeRows]);
+  const groupedTeams = useMemo(() => {
+    const groups = new Map<string, { id: string; name: string; category: string; seasons: string[] }>();
+    for (const item of teamSeasons) {
+      const current = groups.get(item.team_id) ?? {
+        id: item.team_id,
+        name: item.teams?.name ?? "Equipa",
+        category: item.teams?.category ?? "",
+        seasons: [],
+      };
+      const seasonName = item.seasons?.name ?? "Época";
+      if (!current.seasons.includes(seasonName)) current.seasons.push(seasonName);
+      groups.set(item.team_id, current);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [teamSeasons]);
+
   const membersWithOverdueDues = useMemo(() => new Set(
     dues.filter((due) => due.due_date < today && due.amount - (paymentsByDue.get(due.id) ?? 0) > 0)
       .map((due) => due.member_id),
@@ -196,6 +229,24 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     setTeamName(""); setTeamCategory("");
     setBusy(false);
     setMessage(`${name} foi criada e associada à época ${season.seasons?.name ?? "selecionada"}.`);
+  }
+
+  async function deleteTeam(team: { id: string; name: string; seasons: string[] }) {
+    const seasons = team.seasons.join(", ");
+    const confirmed = window.confirm(
+      `Apagar a equipa ${team.name}${seasons ? ` (${seasons})` : ""}? Esta ação elimina permanentemente as épocas da equipa, plantéis, jogos, treinos, convocatórias, avaliações e estatísticas associadas. Não pode ser anulada.`,
+    );
+    if (!confirmed) return;
+    setBusy(true); setMessage("");
+    const { data, error } = await client.from("teams").delete().eq("id", team.id).eq("club_id", clubId).select("id");
+    setBusy(false);
+    if (error || !data?.length) {
+      setMessage(error ? `Não foi possível apagar a equipa: ${error.message}` : "A equipa não foi apagada. Confirma as permissões e tenta novamente.");
+      return;
+    }
+    onTeamSeasonDeleted?.(team.id);
+    setReloadCounter((value) => value + 1);
+    setMessage(`A equipa ${team.name} e os dados associados foram apagados.`);
   }
 
   async function addMember(event: FormEvent<HTMLFormElement>) {
@@ -281,6 +332,31 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     form.reset(); setMessage(`${newRows.length} quotas emitidas${newRows.length < activeMembers.length ? ` · ${activeMembers.length - newRows.length} duplicadas ignoradas` : ""}.`); setReloadCounter((value) => value + 1);
   }
 
+  async function addYouthMonthlyDues(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const amount = Number(data.get("amount"));
+    const dueDateValue = String(data.get("due_date") ?? "");
+    const seasonId = String(data.get("season_id") ?? "") || null;
+    const activeYouth = youthMembers.filter((member) => member.active);
+    if (!/^\\d{4}-\\d{2}$/.test(youthFeeMonth)) { setMessage("Seleciona o mês da mensalidade."); return; }
+    if (!Number.isFinite(amount) || amount <= 0 || !dueDateValue) { setMessage("Indica um valor e uma data limite válidos."); return; }
+    if (!activeYouth.length) { setMessage("Não há atletas ativos das camadas jovens registados na área de sócios."); return; }
+    const newRows = activeYouth.filter((member) => !dues.some((due) => due.member_id === member.id && due.description === youthMonthDescription));
+    if (!newRows.length) { setMessage(`A mensalidade de ${formatMonth(youthFeeMonth)} já foi emitida para todos os atletas ativos das camadas jovens.`); return; }
+    setBusy(true); setMessage("");
+    const { error } = await client.from("membership_dues").insert(newRows.map((member) => ({
+      club_id: clubId, member_id: member.id, season_id: seasonId, description: youthMonthDescription,
+      amount, due_date: dueDateValue, created_by: profileId,
+    })));
+    setBusy(false);
+    if (error) { setMessage(`Não foi possível emitir as mensalidades: ${error.message}`); return; }
+    form.reset();
+    setMessage(`${newRows.length} mensalidades de ${formatMonth(youthFeeMonth)} emitidas${newRows.length < activeYouth.length ? ` · ${activeYouth.length - newRows.length} duplicadas ignoradas` : ""}.`);
+    setReloadCounter((value) => value + 1);
+  }
+
   async function recordPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedPaymentDue) return;
@@ -320,6 +396,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
         {accessMode === "admin" && <button type="button" className={section === "equipas" ? "selected" : ""} onClick={() => setSection("equipas")}>Equipas</button>}
         <button type="button" className={section === "socios" ? "selected" : ""} onClick={() => setSection("socios")}>Sócios</button>
         <button type="button" className={section === "quotas" ? "selected" : ""} onClick={() => setSection("quotas")}>Quotas</button>
+        <button type="button" className={section === "formacao" ? "selected" : ""} onClick={() => setSection("formacao")}>Mensalidades jovens</button>
         <button type="button" className={section === "pagamentos" ? "selected" : ""} onClick={() => setSection("pagamentos")}>Pagamentos</button>
         <button type="button" className={section === "comunicacao" ? "selected" : ""} onClick={() => setSection("comunicacao")}>Comunicação</button>
         <button type="button" className={section === "whatsapp" ? "selected" : ""} onClick={() => setSection("whatsapp")}>WhatsApp</button>
@@ -343,7 +420,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Equipas registadas</p><h2>Equipas e épocas</h2></div><span className="count-pill">{teamSeasons.length}</span></div>
                 {teamSeasons.length === 0 ? <EmptyState title="Ainda sem equipas" detail="As equipas associadas a uma época vão aparecer aqui." /> : (
-                  <div className="club-due-list">{teamSeasons.map((item) => <article className="club-due-row" key={item.id}><div className="club-member-copy"><strong>{item.teams?.name ?? "Equipa"}</strong><small>{[item.teams?.category, item.seasons?.name].filter(Boolean).join(" · ") || "Época"}{item.seasons?.starts_on ? ` · ${formatDate(item.seasons.starts_on)} – ${formatDate(item.seasons.ends_on)}` : ""}</small></div></article>)}</div>
+                  <div className="club-due-list">{groupedTeams.map((team) => <article className="club-due-row" key={team.id}><div className="club-member-copy"><strong>{team.name}</strong><small>{[team.category, team.seasons.join(", ")].filter(Boolean).join(" · ") || "Sem época associada"}</small></div><button type="button" className="button button-secondary button-small" disabled={busy} onClick={() => void deleteTeam(team)}>Apagar equipa</button></article>)}</div>
                 )}
               </section>
             </div>
@@ -416,6 +493,31 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                     const status = balance <= 0 ? "Paga" : paid > 0 ? "Parcial" : due.due_date < localDate() ? "Vencida" : "Pendente";
                     return <article className="club-due-row" key={due.id}><div className="club-member-copy"><strong>{member?.full_name ?? "Sócio"} · {due.description}</strong><small>{due.season_id ? seasonOptions.find((season) => season.id === due.season_id)?.name ?? "Época" : "Sem época"} · Limite: {formatDate(due.due_date)}</small><small>Valor {formatMoney(due.amount)} · Pago {formatMoney(paid)} · Em dívida {formatMoney(balance)}</small>{due.payment_url && <div className="payment-link-actions"><a href={due.payment_url} target="_blank" rel="noreferrer" className="text-button">Abrir link de pagamento ↗</a><button type="button" className="text-button" onClick={() => void sharePaymentLink(due, member, setMessage)}>Partilhar link</button></div>}</div><span className={balance === 0 ? "season-open-pill" : status === "Vencida" ? "member-overdue-pill" : "member-inactive-pill"}>{status}</span></article>;
                   })}</div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {section === "formacao" && (
+            <div className="page-stack">
+              <section className="panel form-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Camadas jovens</p><h2>Mensalidades da formação</h2></div><span className="count-pill">{youthFeeRows.length} atletas</span></div>
+                <div className="form-grid">
+                  <label>Mês da mensalidade<input type="month" value={youthFeeMonth} onChange={(event) => setYouthFeeMonth(event.target.value)} /></label>
+                  <div className="field-wide stats-grid"><article className="stat-card"><div className="stat-card-top">Pagas</div><strong>{youthFeeSummary.paid}</strong></article><article className="stat-card"><div className="stat-card-top">Por pagar</div><strong>{youthFeeSummary.outstanding}</strong></article><article className="stat-card"><div className="stat-card-top">Em atraso</div><strong>{youthFeeSummary.overdue}</strong></article></div>
+                </div>
+                <p className="privacy-hint">A lista inclui atletas ativos associados a uma equipa de formação ou com menos de 18 anos. Para cada mês, o estado é calculado pelos pagamentos registados nas quotas.</p>
+              </section>
+              <form className="panel form-panel" onSubmit={(event) => void addYouthMonthlyDues(event)}>
+                <div className="panel-heading"><div><p className="eyebrow">Emitir mensalidades</p><h2>{formatMonth(youthFeeMonth)}</h2></div><span className="count-pill">{youthMembers.filter((member) => member.active && !dues.some((due) => due.member_id === member.id && due.description === youthMonthDescription)).length} por emitir</span></div>
+                <div className="form-grid"><label>Época<select name="season_id" defaultValue=""><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label><label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" inputMode="decimal" required /></label><label>Data limite<input name="due_date" type="date" required /></label></div>
+                <p className="privacy-hint">Emite uma mensalidade por atleta ativo. As mensalidades já emitidas para este mês não são duplicadas.</p>
+                <button className="button button-primary" disabled={busy || youthMembers.every((member) => !member.active)}>{busy ? "A emitir…" : `Emitir mensalidades de ${formatMonth(youthFeeMonth)}`}</button>
+              </form>
+              <section className="panel form-panel table-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Acompanhamento mensal</p><h2>Estado dos pagamentos · {formatMonth(youthFeeMonth)}</h2></div><span className="count-pill">{youthFeeRows.length}</span></div>
+                {youthFeeRows.length === 0 ? <EmptyState title="Ainda sem atletas jovens" detail="Regista os atletas na área de sócios e associa-os a uma equipa de formação para acompanhar as mensalidades." /> : (
+                  <div className="club-due-list">{youthFeeRows.map((row) => <article className="club-due-row" key={row.member.id}><div className="club-member-copy"><strong>{row.member.full_name}</strong><small>{row.member.team_season_id ? teamLabel(teamSeasons, row.member.team_season_id) : "Camada jovem · equipa por associar"}</small>{row.memberDues.length > 0 && <small>Pago {formatMoney(row.paid)} · Em dívida {formatMoney(row.balance)} · Limite: {formatDate(row.memberDues[0].due_date)}</small>}</div><div className="member-communication-actions"><span className={row.status === "Paga" ? "season-open-pill" : row.status === "Em atraso" ? "member-overdue-pill" : "member-inactive-pill"}>{row.status}</span>{row.balance > 0 && row.memberDues[0] && <button type="button" className="button button-secondary button-small" onClick={() => { const due = row.memberDues.find((item) => item.amount - (paymentsByDue.get(item.id) ?? 0) > 0) ?? row.memberDues[0]; setPaymentDue(due.id); setPaymentAmount(Math.max(0, due.amount - (paymentsByDue.get(due.id) ?? 0)).toFixed(2)); setSection("pagamentos"); }}>Registar pagamento</button>}</div></article>)}</div>
                 )}
               </section>
             </div>
@@ -495,6 +597,21 @@ function methodLabel(value: string) { return paymentMethods.find((method) => met
 function teamLabel(teamSeasons: EvolutionTeamSeason[], id: string) {
   const team = teamSeasons.find((item) => item.id === id);
   return team ? `${team.teams?.name ?? "Equipa"} · ${team.seasons?.name ?? "Época"}` : "Equipa";
+}
+function isYouthMember(member: Member, athletes: ClubAthlete[], teamSeasons: EvolutionTeamSeason[], today: string) {
+  if (member.member_type !== "athlete" || !member.active) return false;
+  const team = teamSeasons.find((item) => item.id === member.team_season_id);
+  const category = `${team?.teams?.name ?? ""} ${team?.teams?.category ?? ""}`.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+  const youthCategory = /(sub[- ]?\\d{1,2}|u[- ]?\\d{1,2}|forma|jun|juven|inici|infantil|benjam|traquin|petiz)/.test(category);
+  const dateOfBirth = member.date_of_birth ?? athletes.find((athlete) => athlete.id === member.athlete_id)?.date_of_birth ?? null;
+  if (!dateOfBirth) return youthCategory;
+  const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4));
+  const age = years - (today.slice(5, 10) < dateOfBirth.slice(5, 10) ? 1 : 0);
+  return youthCategory || age < 18;
+}
+function formatMonth(value: string) {
+  if (!/^\\d{4}-\\d{2}$/.test(value)) return "mês selecionado";
+  return new Intl.DateTimeFormat("pt-PT", { month: "long", year: "numeric", timeZone: "Europe/Lisbon" }).format(new Date(`${value}-01T12:00:00`));
 }
 function localDate() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
