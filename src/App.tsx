@@ -753,6 +753,7 @@ function ClubApp({
                 <RosterView
                   client={client}
                   profileId={profile.id}
+                  role={profile.role}
                   teamSeason={teamSeason}
                   registrations={registrations}
                   onCreated={refresh}
@@ -1081,6 +1082,7 @@ function UpcomingItem({ type, title, date, place }: { type: string; title: strin
 function RosterView({
   client,
   profileId,
+  role,
   teamSeason,
   registrations,
   onCreated,
@@ -1088,6 +1090,7 @@ function RosterView({
 }: {
   client: SupabaseClient<any>;
   profileId: string;
+  role: StaffRole;
   teamSeason: TeamSeason;
   registrations: Registration[];
   onCreated: () => void;
@@ -1150,8 +1153,10 @@ function RosterView({
       setProfileLoading(true);
       setProfileError("");
       const [profileResult, documentsResult, developmentResult, attendanceResult, squadResult, eventsResult, reviewsResult] = await Promise.all([
-        client.from("athletes").select("id, full_name, date_of_birth, phone, email, emergency_contact_name, emergency_contact_phone, guardian_name, guardian_phone, guardian_email").eq("id", athleteId).maybeSingle(),
-        client.from("athlete_documents").select("id, registration_id, file_path, file_name, mime_type, file_size_bytes, document_type, expires_on, created_at").eq("registration_id", registrationId).order("created_at", { ascending: false }),
+        client.from("athletes").select(role === "coach" ? "id, full_name" : "id, full_name, date_of_birth, phone, email, emergency_contact_name, emergency_contact_phone, guardian_name, guardian_phone, guardian_email").eq("id", athleteId).maybeSingle(),
+        role === "coach"
+          ? Promise.resolve({ data: [], error: null })
+          : client.from("athlete_documents").select("id, registration_id, file_path, file_name, mime_type, file_size_bytes, document_type, expires_on, created_at").eq("registration_id", registrationId).order("created_at", { ascending: false }),
         client.from("athlete_development_records").select("id, registration_id, entry_date, focus, observation, created_by, created_at").eq("registration_id", registrationId).order("entry_date", { ascending: false }),
         client.from("attendance").select("status").eq("registration_id", registrationId),
         client.from("match_squad").select("match_id").eq("registration_id", registrationId),
@@ -1189,7 +1194,7 @@ function RosterView({
     }
     void loadAthleteProfile();
     return () => { active = false; };
-  }, [client, selected?.id, selected?.athlete?.id]);
+  }, [client, role, selected?.id, selected?.athlete?.id]);
 
   async function createAthlete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1412,8 +1417,8 @@ function RosterView({
 
   return (
     <div className="page-stack">
-      <PageTitle eyebrow={`Época ${teamSeason.seasons?.name ?? ""}`} title={`Plantel ${teamSeason.teams?.name ?? ""}`} subtitle={registrations.length + " atletas inscritos"} action={<button className="button button-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "Fechar" : "＋ Adicionar atleta"}</button>} />
-      {showForm && (
+      <PageTitle eyebrow={`Época ${teamSeason.seasons?.name ?? ""}`} title={`Plantel ${teamSeason.teams?.name ?? ""}`} subtitle={registrations.length + " atletas inscritos"} action={role === "coach" ? undefined : <button className="button button-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "Fechar" : "＋ Adicionar atleta"}</button>} />
+      {role !== "coach" && showForm && (
         <form className="panel form-panel" onSubmit={(event) => void createAthlete(event)}>
           <div className="panel-heading"><div><p className="eyebrow">Novo registo</p><h2>Ficha de atleta</h2></div></div>
           <div className="form-grid">
@@ -1438,20 +1443,20 @@ function RosterView({
           {selected.availability?.coach_restriction && <p className="privacy-hint">Instrução da equipa de saúde: {selected.availability.coach_restriction}{selected.availability.valid_until ? ` · até ${new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon" }).format(new Date(selected.availability.valid_until + "T12:00:00"))}` : ""}</p>}
           <div className="segmented-control athlete-profile-tabs" role="tablist" aria-label="Secções do perfil do atleta">
             <button type="button" role="tab" aria-selected={profileTab === "profile"} className={profileTab === "profile" ? "selected" : ""} onClick={() => setProfileTab("profile")}>Ficha</button>
-            <button type="button" role="tab" aria-selected={profileTab === "documents"} className={profileTab === "documents" ? "selected" : ""} onClick={() => setProfileTab("documents")}>Documentos <span>{documents.length}</span></button>
+            {role !== "coach" && <button type="button" role="tab" aria-selected={profileTab === "documents"} className={profileTab === "documents" ? "selected" : ""} onClick={() => setProfileTab("documents")}>Documentos <span>{documents.length}</span></button>}
             <button type="button" role="tab" aria-selected={profileTab === "evolution"} className={profileTab === "evolution" ? "selected" : ""} onClick={() => setProfileTab("evolution")}>Evolução</button>
           </div>
           {profileError && <p className="notice-banner" role="status">{profileError}</p>}
           {profileLoading ? <div className="center-inline"><span className="loader" />A carregar o perfil…</div> : (
             <>
               {profileTab === "profile" && <div className="athlete-profile-grid">
-                <div><small>Data de nascimento</small><strong>{athleteProfile?.date_of_birth ? new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "Europe/Lisbon" }).format(new Date(athleteProfile.date_of_birth + "T12:00:00")) : "Sem registo"}</strong></div>
+                {role !== "coach" && <><div><small>Data de nascimento</small><strong>{athleteProfile?.date_of_birth ? new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "Europe/Lisbon" }).format(new Date(athleteProfile.date_of_birth + "T12:00:00")) : "Sem registo"}</strong></div>
                 <div><small>Contacto do atleta</small><strong>{athleteProfile?.phone || "Sem telefone"}</strong><span>{athleteProfile?.email || "Sem email"}</span></div>
                 <div><small>Contacto de emergência</small><strong>{athleteProfile?.emergency_contact_name || "Sem registo"}</strong><span>{athleteProfile?.emergency_contact_phone || "Adiciona um telefone de contacto"}</span></div>
                 {(athleteProfile?.guardian_name || athleteProfile?.guardian_phone || athleteProfile?.guardian_email) && <div><small>Encarregado · contacto interno</small><strong>{athleteProfile.guardian_name || "Sem nome"}</strong><span>{[athleteProfile.guardian_phone, athleteProfile.guardian_email].filter(Boolean).join(" · ")}</span></div>}
                 <div><small>Estado desportivo</small><strong>{getAvailabilityLabel(selected)}</strong><span>{selected.injured ? "Assinalado como lesionado" : "Estado operacional da equipa"}</span></div>
                 <div><small>Inscrição federativa</small><strong>{federationStatusLabel(selected.federation_status)}</strong><span>{selected.federation_number ? `N.º ${selected.federation_number} · ` : ""}{selected.registration_expires_on ? `válida até ${formatDate(selected.registration_expires_on)}` : "sem validade indicada"}</span></div>
-                <div><small>Exame médico</small><strong className={isExpired(selected.medical_exam_expires_on) ? "profile-expired" : ""}>{selected.medical_exam_expires_on ? formatDate(selected.medical_exam_expires_on) : "Sem registo"}</strong><span>{selected.active ? teamSeason.seasons?.name ?? "Época atual" : "Inscrição inativa"}</span></div>
+                <div><small>Exame médico</small><strong className={isExpired(selected.medical_exam_expires_on) ? "profile-expired" : ""}>{selected.medical_exam_expires_on ? formatDate(selected.medical_exam_expires_on) : "Sem registo"}</strong><span>{selected.active ? teamSeason.seasons?.name ?? "Época atual" : "Inscrição inativa"}</span></div></>}
               </div>}
 
               {profileTab === "documents" && <div className="athlete-profile-section">
@@ -1500,10 +1505,10 @@ function RosterView({
               </div>}
             </>
           )}
-          <div className="form-actions athlete-actions">
+          {role !== "coach" && <div className="form-actions athlete-actions">
             <button type="button" className="button button-secondary button-small" disabled={profileLoading || !athleteProfile} onClick={startEditing}>Editar perfil</button>
             <button type="button" className="button button-danger button-small" disabled={busyRemove} onClick={() => void removeAthlete()}>{busyRemove ? "A remover…" : "Remover do plantel"}</button>
-          </div>
+          </div>}
         </article>
       )}
       {selected && editing && (
