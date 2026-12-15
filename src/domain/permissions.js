@@ -1,5 +1,5 @@
 /**
- * @typedef {{ role: "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff", isActive?: boolean, assignedTeamSeasonIds: string[], sensitiveAssignments?: { teamSeasonId: string, domain: "health" | "wellbeing" }[] }} UserAccess
+ * @typedef {{ role: "admin" | "director_sport" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff", isActive?: boolean, assignedTeamSeasonIds: string[], sensitiveAssignments?: { teamSeasonId: string, domain: "health" | "wellbeing" }[] }} UserAccess
  */
 
 /**
@@ -8,7 +8,7 @@
  */
 export function canAccessTeamSeason(user, teamSeasonId) {
   if (user.isActive === false) return false;
-  return user.role === "admin"
+  return user.role === "admin" || user.role === "director_sport"
     || ((user.role === "coach" || user.role === "coordinator") && user.assignedTeamSeasonIds.includes(teamSeasonId));
 }
 
