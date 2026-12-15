@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isInternalStaffRole, staffRoleLabel } from "./domain/staff-access.js";
 
-type StaffRole = "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
+type StaffRole = "admin" | "director_sport" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
 type TeamOption = { id: string; label: string };
 type ManagedUser = {
   id: string;
@@ -18,7 +18,8 @@ type ManagedUser = {
 type UserDraft = { id: string | null; full_name: string; email: string; role: StaffRole; team_season_ids: string[] };
 
 const editableRoles: { role: StaffRole; description: string }[] = [
-  { role: "admin", description: "Controlo total e gestão de acessos." },
+  { role: "admin", description: "Acesso completo à gestão do clube." },
+  { role: "director_sport", description: "Acesso desportivo a todas as equipas, atletas, treinadores e jogos." },
   { role: "secretary", description: "Gestão administrativa e financeira." },
   { role: "fiscal", description: "Consulta financeira para auditoria." },
   { role: "coordinator", description: "Acesso às equipas atribuídas e coordenação do escalão." },
