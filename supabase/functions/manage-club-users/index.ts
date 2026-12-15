@@ -79,6 +79,17 @@ function validTeamIds(value: unknown): string[] {
   return [...new Set(value)];
 }
 
+async function validateTeamSeasonIds(admin: SupabaseClient, clubId: string, ids: string[]) {
+  if (ids.length === 0) return;
+  const { data, error } = await admin.from("team_seasons")
+    .select("id, teams!inner(club_id)")
+    .in("id", ids)
+    .eq("teams.club_id", clubId);
+  if (error || (data ?? []).length !== ids.length) {
+    fail("Uma ou mais equipas não pertencem a este clube.");
+  }
+}
+
 async function getTargetUser(admin: SupabaseClient, clubId: string, targetId: string) {
   const { data: target, error } = await admin.from("profiles")
     .select("id, club_id, full_name, role, login_code, is_active")
@@ -162,6 +173,7 @@ Deno.serve(async (request: Request) => {
       if (!new Set(["coach", "coordinator"]).has(role) && teamSeasonIds.length > 0) {
         fail("Só treinadores e coordenadores podem ser associados a equipas.");
       }
+      await validateTeamSeasonIds(admin, clubId, teamSeasonIds);
       const redirectTo = `${siteUrl}/`;
       const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
       if (inviteError || !inviteData.user) {
