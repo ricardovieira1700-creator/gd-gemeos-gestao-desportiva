@@ -472,6 +472,13 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     setSelectedTeamSeasonId(newTeamSeason.id);
   }
 
+  function removeTeamFromContext(teamId: string) {
+    const next = teamSeasons.filter((item) => item.team_id !== teamId);
+    setTeamSeasons(next);
+    if (profile) writeLocalCache("gd-context-" + session.user.id, { profile, teamSeasons: next });
+    if (!next.some((item) => item.id === selectedTeamSeasonId)) setSelectedTeamSeasonId(next[0]?.id ?? "");
+  }
+
   if (loading) {
     return <main className="center-state"><span className="loader" />A carregar os dados do clube…</main>;
   }
@@ -499,6 +506,9 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     return <SensitiveStaffView client={client} profile={profile} teamSeasons={teamSeasons} />;
   }
   if (teamSeasons.length === 0) {
+    if (profile.role === "admin") {
+      return <main className="page-content"><ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={addTeamAndSelect} onTeamSeasonDeleted={removeTeamFromContext} accessMode="admin" /></main>;
+    }
     return (
       <main className="center-state">
         <div className="message-card">
@@ -525,6 +535,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       onTeamSeasonChange={setSelectedTeamSeasonId}
       onSeasonCreated={addCreatedTeamSeason}
       onTeamSeasonCreated={addTeamAndSelect}
+      onTeamSeasonDeleted={removeTeamFromContext}
     />
   );
 }
@@ -605,6 +616,7 @@ function ClubApp({
   onTeamSeasonChange,
   onSeasonCreated,
   onTeamSeasonCreated,
+  onTeamSeasonDeleted,
 }: {
   client: SupabaseClient<any>;
   session: Session;
@@ -615,6 +627,7 @@ function ClubApp({
   onTeamSeasonChange: (id: string) => void;
   onSeasonCreated: (season: EvolutionTeamSeason) => void;
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
+  onTeamSeasonDeleted: (teamId: string) => void;
 }) {
   const [tab, setTab] = useState<TabId>("home");
   const [trainingRequest, setTrainingRequest] = useState<TrainingRequest | null>(null);
@@ -820,7 +833,7 @@ function ClubApp({
                 />
               )}
               {tab === "clube" && profile.role === "admin" && (
-                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} accessMode="admin" />
+                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} onTeamSeasonDeleted={onTeamSeasonDeleted} accessMode="admin" />
               )}
               {tab === "staff" && profile.role === "admin" && (
                 <StaffView client={client} clubId={profile.club_id} profileId={profile.id} teamSeason={teamSeason} teamSeasons={teamSeasons} />
