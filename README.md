@@ -19,10 +19,10 @@ Requer Node.js 20.19 ou superior e pnpm.
 3. Preenche VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY com os valores do projeto Supabase.
 4. Aplica por ordem as migrações em supabase/migrations.
 5. Publica a Edge Function login-with-club-code com a verificação JWT da função desativada.
-6. Publica a Edge Function manage-club-users e configura o segredo `PRIMARY_ADMIN_USER_ID` com o UUID da conta de administrador principal. Sem esse segredo, a gestão de contas fica bloqueada por segurança.
-6. Cria os utilizadores em Supabase Auth e associa cada um a um perfil. A direção usa admin; treinadores usam coach. Os perfis profissionais podem usar health_staff ou wellbeing_staff.
-7. Associa os treinadores à equipa Sénior de 2026/2027 em public.team_assignments.
-8. Inicia o servidor com pnpm dev.
+6. Publica a Edge Function manage-club-users e configura o segredo `PRIMARY_ADMIN_USER_ID` com o UUID da conta de administrador principal (por exemplo, com `supabase secrets set PRIMARY_ADMIN_USER_ID=UUID_DA_CONTA`). Sem esse segredo, a gestão de contas fica bloqueada por segurança.
+7. Cria os utilizadores em Supabase Auth e associa cada um a um perfil. A direção usa admin; treinadores usam coach. Os perfis profissionais podem usar health_staff ou wellbeing_staff.
+8. Associa os treinadores à equipa Sénior de 2026/2027 em public.team_assignments.
+9. Inicia o servidor com pnpm dev.
 
 O início de sessão usa o código do clube e a palavra-passe. Os códigos são atribuídos automaticamente como GG001, GG002, etc. A Edge Function encontra a conta Supabase correspondente sem devolver o email ao navegador. A chave service_role ou secret key só é usada dentro da Edge Function; nunca a coloques em ficheiros .env do frontend nem no código cliente.
 
@@ -42,7 +42,7 @@ O trigger de profiles atribui o próximo código. Consulta-o e partilha-o com a 
     from public.profiles
     where club_id = (select id from public.clubs where slug = 'gd-gemeos');
 
-Repete para as duas pessoas da direção com papel admin e para os dois treinadores com papel coach. Depois associa os treinadores à equipa:
+Cria apenas a conta principal com papel `admin`; as restantes pessoas devem receber a função adequada às suas tarefas. Mesmo que exista outro perfil com papel `admin`, só o UUID configurado em `PRIMARY_ADMIN_USER_ID` pode gerir contas. Depois associa os treinadores à equipa:
 
     insert into public.team_assignments (profile_id, team_season_id)
     select p.id, ts.id
