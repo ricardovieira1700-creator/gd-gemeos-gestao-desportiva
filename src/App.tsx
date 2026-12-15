@@ -373,18 +373,12 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     async function loadContext() {
       setLoading(true);
       setError("");
-      const restoreCachedContext = () => {
-        // Never trust a locally cached role or team assignment when authorization
-        // cannot be revalidated against Supabase.
-        return false;
-      };
       const { data: profileData, error: profileError } = await client
         .from("profiles")
         .select("id, club_id, full_name, role, login_code, is_active")
         .eq("id", session.user.id)
         .maybeSingle();
       if (profileError || !profileData) {
-        if (restoreCachedContext()) return;
         if (active) {
           setError("Esta conta ainda não está associada ao GD Gémeos. Pede à direção para concluir a configuração.");
           setLoading(false);
@@ -416,7 +410,6 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
         .order("created_at");
       const { data: teamData, error: teamError } = await teamQuery;
       if (teamError) {
-        if (restoreCachedContext()) return;
         if (active) {
           setError("Não foi possível carregar as equipas atribuídas a esta conta.");
           setLoading(false);
