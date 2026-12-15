@@ -138,7 +138,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     const amount = memberDues.reduce((sum, due) => sum + due.amount, 0);
     const paid = memberDues.reduce((sum, due) => sum + (paymentsByDue.get(due.id) ?? 0), 0);
     const balance = Math.max(0, amount - paid);
-    const status = memberDues.length === 0 ? "Não emitida" : balance <= 0 ? "Paga" : paid > 0 ? "Parcial" : memberDues.some((due) => due.due_date < today) ? "Em atraso" : "Pendente";
+    const status = memberDues.length === 0 ? "Não emitida" : balance <= 0 ? "Paga" : memberDues.some((due) => due.due_date < today) ? "Em atraso" : paid > 0 ? "Parcial" : "Pendente";
     return { member, memberDues, amount, paid, balance, status };
   }), [youthMembers, dues, youthMonthDescription, paymentsByDue, today]);
   const youthFeeSummary = useMemo(() => ({
@@ -418,7 +418,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 {seasonOptions.length === 0 && <p className="privacy-hint">Cria primeiro uma época na área Evolução para poderes adicionar uma equipa.</p>}
               </form>
               <section className="panel form-panel table-panel">
-                <div className="panel-heading"><div><p className="eyebrow">Equipas registadas</p><h2>Equipas e épocas</h2></div><span className="count-pill">{teamSeasons.length}</span></div>
+                <div className="panel-heading"><div><p className="eyebrow">Equipas registadas</p><h2>Equipas e épocas</h2></div><span className="count-pill">{groupedTeams.length}</span></div>
                 {teamSeasons.length === 0 ? <EmptyState title="Ainda sem equipas" detail="As equipas associadas a uma época vão aparecer aqui." /> : (
                   <div className="club-due-list">{groupedTeams.map((team) => <article className="club-due-row" key={team.id}><div className="club-member-copy"><strong>{team.name}</strong><small>{[team.category, team.seasons.join(", ")].filter(Boolean).join(" · ") || "Sem época associada"}</small></div><button type="button" className="button button-secondary button-small" disabled={busy} onClick={() => void deleteTeam(team)}>Apagar equipa</button></article>)}</div>
                 )}
@@ -602,7 +602,7 @@ function isYouthMember(member: Member, athletes: ClubAthlete[], teamSeasons: Evo
   if (member.member_type !== "athlete" || !member.active) return false;
   const team = teamSeasons.find((item) => item.id === member.team_season_id);
   const category = `${team?.teams?.name ?? ""} ${team?.teams?.category ?? ""}`.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
-  const youthCategory = /(sub[- ]?\\d{1,2}|u[- ]?\\d{1,2}|forma|jun|juven|inici|infantil|benjam|traquin|petiz)/.test(category);
+  const youthCategory = /(sub[- ]?\\d{1,2}|u[- ]?\\d{1,2}|forma|junior|juven|inici|infantil|benjam|traquin|petiz)/.test(category);
   const dateOfBirth = member.date_of_birth ?? athletes.find((athlete) => athlete.id === member.athlete_id)?.date_of_birth ?? null;
   if (!dateOfBirth) return youthCategory;
   const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4));
