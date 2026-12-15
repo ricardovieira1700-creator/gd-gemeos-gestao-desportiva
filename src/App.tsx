@@ -616,7 +616,7 @@ function ClubApp({
       const [rosterResult, trainingResult, matchResult] = await Promise.all([
         client
           .from("registrations")
-          .select(role === "coach"
+          .select(profile.role === "coach"
             ? "id, shirt_number, position, active, injured, athlete:athletes(id, full_name), availability:athlete_availability(status, coach_restriction, valid_until)"
             : "id, shirt_number, position, active, injured, federation_number, federation_status, registration_expires_on, medical_exam_expires_on, athlete:athletes(id, full_name), availability:athlete_availability(status, coach_restriction, valid_until)")
           .eq("team_season_id", teamSeason.id)
