@@ -15,6 +15,7 @@ function readKeySet(envName: string): string {
 
 const publishableKey = readKeySet("SUPABASE_PUBLISHABLE_KEYS") || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const secretKey = readKeySet("SUPABASE_SECRET_KEYS") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const primaryAdminUserId = Deno.env.get("PRIMARY_ADMIN_USER_ID")?.trim() ?? "";
 const siteUrl = (Deno.env.get("APP_SITE_URL") || "https://gd-gemeos.vercel.app").replace(/\/$/, "");
 const corsOrigins = new Set(["https://gd-gemeos.vercel.app", "http://localhost:5173", "http://127.0.0.1:5173"]);
 const staffRoles = new Set([
@@ -121,8 +122,12 @@ Deno.serve(async (request: Request) => {
     const { data: actor, error: actorError } = await admin.from("profiles")
       .select("id, club_id, role, is_active")
       .eq("id", callerData.user.id).maybeSingle();
-    if (actorError || !actor || actor.club_id !== clubId || actor.role !== "admin" || actor.is_active !== true) {
-      fail("Só uma conta ativa da direção pode gerir utilizadores.", 403);
+    if (!primaryAdminUserId) {
+      console.error("PRIMARY_ADMIN_USER_ID is not configured.");
+      fail("A gestão de contas ainda não está configurada para o administrador principal.", 503);
+    }
+    if (actorError || !actor || actor.id !== primaryAdminUserId || actor.club_id !== clubId || actor.role !== "admin" || actor.is_active !== true) {
+      fail("Só o administrador principal pode gerir contas de utilizadores.", 403);
     }
 
     if (body.action === "list") {
