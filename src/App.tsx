@@ -373,22 +373,10 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     async function loadContext() {
       setLoading(true);
       setError("");
-      const currentRole = (await client.from("profiles").select("role").eq("id", session.user.id).maybeSingle()).data?.role;
       const restoreCachedContext = () => {
-        // Coach access must be revalidated online so revoked team assignments cannot
-        // remain available through a stale offline profile cache.
-        if (navigator.onLine || currentRole === "coach") return false;
-        const cached = readLocalCache<{ profile: Profile; teamSeasons: TeamSeason[] }>(
-          "gd-context-" + session.user.id,
-        );
-        if (!cached || cached.profile.id !== session.user.id || !cached.profile.is_active || cached.teamSeasons.length === 0
-          || !["admin", "coach", "coordinator"].includes(cached.profile.role)) return false;
-        setProfile(cached.profile);
-        setTeamSeasons(cached.teamSeasons);
-        setSelectedTeamSeasonId(cached.teamSeasons[0].id);
-        setOfflineContext(true);
-        setLoading(false);
-        return true;
+        // Never trust a locally cached role or team assignment when authorization
+        // cannot be revalidated against Supabase.
+        return false;
       };
       const { data: profileData, error: profileError } = await client
         .from("profiles")
