@@ -21,7 +21,7 @@ import EventAvailabilityEditor from "./EventAvailabilityEditor";
 import UserManagementView from "./UserManagementView";
 import { staffRoleLabel } from "./domain/staff-access.js";
 
-type StaffRole = "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
+type StaffRole = "admin" | "director_sport" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
 
 type Profile = {
   id: string;
