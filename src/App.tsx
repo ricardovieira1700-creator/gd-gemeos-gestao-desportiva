@@ -507,7 +507,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
   }
   if (teamSeasons.length === 0) {
     if (profile.role === "admin") {
-      return <main className="page-content"><ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={addTeamAndSelect} onTeamSeasonDeleted={removeTeamFromContext} accessMode="admin" /></main>;
+      return <main className="page-content"><section className="panel form-panel"><p className="muted">Não há equipas ativas. Cria uma equipa abaixo para voltar à aplicação.</p><button type="button" className="button button-secondary button-small" onClick={() => void client.auth.signOut()}>Terminar sessão</button></section><ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={addTeamAndSelect} onTeamSeasonDeleted={removeTeamFromContext} accessMode="admin" /></main>;
     }
     return (
       <main className="center-state">
