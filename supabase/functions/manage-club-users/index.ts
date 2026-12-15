@@ -121,7 +121,7 @@ Deno.serve(async (request: Request) => {
     const { data: actor, error: actorError } = await admin.from("profiles")
       .select("id, club_id, role, is_active")
       .eq("id", callerData.user.id).maybeSingle();
-    if (actorError || !actor || actor.id !== "565e3d28-60ca-4e92-a627-d6b8ca846b2c" || actor.club_id !== clubId || actor.is_active !== true) {
+    if (actorError || !actor || actor.id !== "565e3d28-60ca-4e92-a627-d6b8ca846b2c" || actor.club_id !== clubId || actor.role !== "admin" || actor.is_active !== true) {
       fail("Só a conta principal autorizada pode gerir utilizadores.", 403);
     }
 
