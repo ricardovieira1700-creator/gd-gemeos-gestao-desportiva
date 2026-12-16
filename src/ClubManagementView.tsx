@@ -8,6 +8,8 @@ import WhatsAppAutomationView from "./WhatsAppAutomationView";
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
 type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean; date_of_birth: string | null; membership_renewal_date: string | null; whatsapp_opt_in_at: string | null; whatsapp_opt_out_at: string | null; whatsapp_opt_in_source: string | null; whatsapp_opt_in_purpose: string | null };
 type ClubAthlete = { id: string; full_name: string; date_of_birth: string | null };
+type YouthRegistration = { athlete_id: string; team_season_id: string; athlete: { full_name: string } | null };
+type YouthTarget = { athleteId: string; fullName: string; teamSeasonId: string; member: Member | undefined };
 type Due = { id: string; member_id: string; season_id: string | null; description: string; amount: number; due_date: string; payment_url: string | null };
 type Payment = { id: string; membership_due_id: string; amount: number; paid_at: string; method: string; reference: string | null };
 type Communication = { id: string; title: string; body: string; audience_member_type: MemberType | null; audience_filter: string; active_only: boolean; created_at: string };
@@ -67,6 +69,10 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [dueDate, setDueDate] = useState("");
   const [duePaymentUrl, setDuePaymentUrl] = useState("");
   const [youthFeeMonth, setYouthFeeMonth] = useState(localDate().slice(0, 7));
+  const [youthSeasonId, setYouthSeasonId] = useState("");
+  const [youthRegistrations, setYouthRegistrations] = useState<YouthRegistration[]>([]);
+  const [youthRosterError, setYouthRosterError] = useState("");
+  const [youthRosterLoading, setYouthRosterLoading] = useState(false);
 
   const [paymentDue, setPaymentDue] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -127,16 +133,54 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const selectedPaymentBalance = selectedPaymentDue ? Math.max(0, selectedPaymentDue.amount - (paymentsByDue.get(selectedPaymentDue.id) ?? 0)) : 0;
   const paymentDueOptions = dues.filter((due) => due.amount - (paymentsByDue.get(due.id) ?? 0) > 0);
   const today = localDate();
-  const youthMembers = useMemo(() => members.filter((member) => isYouthMember(member, athletes, teamSeasons, today)), [members, athletes, teamSeasons, today]);
+  const selectedYouthSeason = youthSeasonId || seasonOptions[0]?.id || "";
+  const youthTeamIds = useMemo(() => teamSeasons
+    .filter((team) => team.season_id === selectedYouthSeason && isYouthTeam(team))
+    .map((team) => team.id), [teamSeasons, selectedYouthSeason]);
+  useEffect(() => {
+    let active = true;
+    setYouthRegistrations([]);
+    setYouthRosterError("");
+    if (section !== "formacao" || !youthTeamIds.length) {
+      setYouthRosterLoading(false);
+      return () => { active = false; };
+    }
+    setYouthRosterLoading(true);
+    async function loadYouthRoster() {
+      const { data, error } = await client.from("registrations")
+        .select("athlete_id, team_season_id, athlete:athletes(full_name)")
+        .in("team_season_id", youthTeamIds).eq("active", true);
+      if (!active) return;
+      if (error) setYouthRosterError("Não foi possível carregar os plantéis da formação. Tenta novamente.");
+      else setYouthRegistrations((data ?? []) as unknown as YouthRegistration[]);
+      setYouthRosterLoading(false);
+    }
+    void loadYouthRoster();
+    return () => { active = false; };
+  }, [client, section, youthTeamIds, reloadCounter]);
+  const youthMembers = useMemo(() => {
+    const targets = new Map<string, YouthTarget>();
+    for (const registration of youthRegistrations) {
+      if (targets.has(registration.athlete_id)) continue;
+      const member = members.find((item) => item.athlete_id === registration.athlete_id);
+      targets.set(registration.athlete_id, {
+        athleteId: registration.athlete_id,
+        fullName: registration.athlete?.full_name ?? athletes.find((item) => item.id === registration.athlete_id)?.full_name ?? "Atleta",
+        teamSeasonId: registration.team_season_id,
+        member,
+      });
+    }
+    return [...targets.values()].sort((a, b) => a.fullName.localeCompare(b.fullName, "pt-PT"));
+  }, [youthRegistrations, members, athletes]);
   const youthMonthDescription = `Mensalidade · ${youthFeeMonth}`;
-  const youthFeeRows = useMemo(() => youthMembers.map((member) => {
-    const memberDues = dues.filter((due) => due.member_id === member.id && due.description === youthMonthDescription);
+  const youthFeeRows = useMemo(() => youthMembers.map((target) => {
+    const memberDues = dues.filter((due) => due.member_id === target.member?.id && due.description === youthMonthDescription && due.season_id === selectedYouthSeason);
     const amount = memberDues.reduce((sum, due) => sum + due.amount, 0);
     const paid = memberDues.reduce((sum, due) => sum + (paymentsByDue.get(due.id) ?? 0), 0);
     const balance = Math.max(0, amount - paid);
     const status = memberDues.length === 0 ? "Não emitida" : balance <= 0 ? "Paga" : memberDues.some((due) => due.due_date < today) ? "Em atraso" : paid > 0 ? "Parcial" : "Pendente";
-    return { member, memberDues, amount, paid, balance, status };
-  }), [youthMembers, dues, youthMonthDescription, paymentsByDue, today]);
+    return { ...target, memberDues, amount, paid, balance, status };
+  }), [youthMembers, dues, youthMonthDescription, selectedYouthSeason, paymentsByDue, today]);
   const youthFeeSummary = useMemo(() => ({
     paid: youthFeeRows.filter((row) => row.status === "Paga").length,
     overdue: youthFeeRows.filter((row) => row.status === "Em atraso").length,
@@ -157,7 +201,6 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     }
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [teamSeasons]);
-
   const membersWithOverdueDues = useMemo(() => new Set(
     dues.filter((due) => due.due_date < today && due.amount - (paymentsByDue.get(due.id) ?? 0) > 0)
       .map((due) => due.member_id),
@@ -335,21 +378,41 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     const amount = Number(data.get("amount"));
     const dueDateValue = String(data.get("due_date") ?? "");
     const seasonId = String(data.get("season_id") ?? "") || null;
-    const activeYouth = youthMembers.filter((member) => member.active);
-    if (!/^\\d{4}-\\d{2}$/.test(youthFeeMonth)) { setMessage("Seleciona o mês da mensalidade."); return; }
+    const activeYouth = youthMembers.filter((target) => !target.member || target.member.active);
+    if (!/^\d{4}-\d{2}$/.test(youthFeeMonth)) { setMessage("Seleciona o mês da mensalidade."); return; }
     if (!Number.isFinite(amount) || amount <= 0 || !dueDateValue) { setMessage("Indica um valor e uma data limite válidos."); return; }
-    if (!activeYouth.length) { setMessage("Não há atletas ativos das camadas jovens registados na área de sócios."); return; }
-    const newRows = activeYouth.filter((member) => !dues.some((due) => due.member_id === member.id && due.description === youthMonthDescription));
-    if (!newRows.length) { setMessage(`A mensalidade de ${formatMonth(youthFeeMonth)} já foi emitida para todos os atletas ativos das camadas jovens.`); return; }
+    if (!seasonId || seasonId !== selectedYouthSeason) { setMessage("Seleciona uma época válida."); return; }
+    if (youthRosterLoading || youthRosterError) { setMessage("Os plantéis da formação ainda não estão disponíveis."); return; }
+    if (!activeYouth.length) { setMessage("Não há atletas ativos nos plantéis da formação desta época."); return; }
+    const newRows = activeYouth.filter((target) => !youthFeeRows.some((row) => row.athleteId === target.athleteId && row.memberDues.length));
+    if (!newRows.length) { setMessage(`A mensalidade de ${formatMonth(youthFeeMonth)} já foi emitida para todos os atletas ativos da formação.`); return; }
     setBusy(true); setMessage("");
-    const { error } = await client.from("membership_dues").insert(newRows.map((member) => ({
-      club_id: clubId, member_id: member.id, season_id: seasonId, description: youthMonthDescription,
-      amount, due_date: dueDateValue, created_by: profileId,
-    })));
-    setBusy(false);
-    if (error) { setMessage(`Não foi possível emitir as mensalidades: ${error.message}`); return; }
+    let issued = 0;
+    try {
+      for (const target of newRows) {
+        let memberId = target.member?.id;
+        if (!memberId) {
+          const { data: member, error: memberError } = await client.from("club_members").insert({
+            club_id: clubId, full_name: target.fullName, member_type: "athlete",
+            athlete_id: target.athleteId, team_season_id: target.teamSeasonId,
+          }).select("id").single();
+          if (memberError || !member) throw new Error(memberError?.message ?? "Não foi possível associar o atleta.");
+          memberId = member.id as string;
+        }
+        const { error } = await client.from("membership_dues").insert({
+          club_id: clubId, member_id: memberId, season_id: seasonId, description: youthMonthDescription,
+          amount, due_date: dueDateValue, created_by: profileId,
+        });
+        if (error) throw new Error(error.message);
+        issued++;
+      }
+    } catch (error) {
+      setMessage(`Foram emitidas ${issued} mensalidades antes de ocorrer um erro. ${error instanceof Error ? error.message : "Atualiza a lista e tenta novamente."}`);
+      setReloadCounter((value) => value + 1);
+      return;
+    } finally { setBusy(false); }
     form.reset();
-    setMessage(`${newRows.length} mensalidades de ${formatMonth(youthFeeMonth)} emitidas${newRows.length < activeYouth.length ? ` · ${activeYouth.length - newRows.length} duplicadas ignoradas` : ""}.`);
+    setMessage(`${issued} mensalidades de ${formatMonth(youthFeeMonth)} emitidas${issued < activeYouth.length ? ` · ${activeYouth.length - issued} já existentes` : ""}.`);
     setReloadCounter((value) => value + 1);
   }
 
@@ -496,21 +559,22 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
               <section className="panel form-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Camadas jovens</p><h2>Mensalidades da formação</h2></div><span className="count-pill">{youthFeeRows.length} atletas</span></div>
                 <div className="form-grid">
+                  <label>Época<select value={selectedYouthSeason} onChange={(event) => setYouthSeasonId(event.target.value)}><option value="" disabled>Seleciona uma época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label>
                   <label>Mês da mensalidade<input type="month" value={youthFeeMonth} onChange={(event) => setYouthFeeMonth(event.target.value)} /></label>
                   <div className="field-wide stats-grid"><article className="stat-card"><div className="stat-card-top">Pagas</div><strong>{youthFeeSummary.paid}</strong></article><article className="stat-card"><div className="stat-card-top">Por pagar</div><strong>{youthFeeSummary.outstanding}</strong></article><article className="stat-card"><div className="stat-card-top">Em atraso</div><strong>{youthFeeSummary.overdue}</strong></article></div>
                 </div>
-                <p className="privacy-hint">A lista inclui atletas ativos associados a uma equipa de formação ou com menos de 18 anos. Para cada mês, o estado é calculado pelos pagamentos registados nas quotas.</p>
+                <p className="privacy-hint">A lista usa os plantéis ativos das equipas de formação da época selecionada. A equipa Sénior fica excluída.</p>
               </section>
               <form className="panel form-panel" onSubmit={(event) => void addYouthMonthlyDues(event)}>
-                <div className="panel-heading"><div><p className="eyebrow">Emitir mensalidades</p><h2>{formatMonth(youthFeeMonth)}</h2></div><span className="count-pill">{youthMembers.filter((member) => member.active && !dues.some((due) => due.member_id === member.id && due.description === youthMonthDescription)).length} por emitir</span></div>
-                <div className="form-grid"><label>Época<select name="season_id" defaultValue=""><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label><label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" inputMode="decimal" required /></label><label>Data limite<input name="due_date" type="date" required /></label></div>
+                <div className="panel-heading"><div><p className="eyebrow">Emitir mensalidades</p><h2>{formatMonth(youthFeeMonth)}</h2></div><span className="count-pill">{youthFeeRows.filter((row) => (!row.member || row.member.active) && !row.memberDues.length).length} por emitir</span></div>
+                <div className="form-grid"><input type="hidden" name="season_id" value={selectedYouthSeason} /><label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" inputMode="decimal" required /></label><label>Data limite<input name="due_date" type="date" required /></label></div>
                 <p className="privacy-hint">Emite uma mensalidade por atleta ativo. As mensalidades já emitidas para este mês não são duplicadas.</p>
-                <button className="button button-primary" disabled={busy || youthMembers.every((member) => !member.active)}>{busy ? "A emitir…" : `Emitir mensalidades de ${formatMonth(youthFeeMonth)}`}</button>
+                <button className="button button-primary" disabled={busy || youthRosterLoading || Boolean(youthRosterError) || !youthFeeRows.some((row) => (!row.member || row.member.active) && !row.memberDues.length)}>{busy ? "A emitir…" : `Emitir mensalidades de ${formatMonth(youthFeeMonth)}`}</button>
               </form>
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Acompanhamento mensal</p><h2>Estado dos pagamentos · {formatMonth(youthFeeMonth)}</h2></div><span className="count-pill">{youthFeeRows.length}</span></div>
-                {youthFeeRows.length === 0 ? <EmptyState title="Ainda sem atletas jovens" detail="Regista os atletas na área de sócios e associa-os a uma equipa de formação para acompanhar as mensalidades." /> : (
-                  <div className="club-due-list">{youthFeeRows.map((row) => <article className="club-due-row" key={row.member.id}><div className="club-member-copy"><strong>{row.member.full_name}</strong><small>{row.member.team_season_id ? teamLabel(teamSeasons, row.member.team_season_id) : "Camada jovem · equipa por associar"}</small>{row.memberDues.length > 0 && <small>Pago {formatMoney(row.paid)} · Em dívida {formatMoney(row.balance)} · Limite: {formatDate(row.memberDues[0].due_date)}</small>}</div><div className="member-communication-actions"><span className={row.status === "Paga" ? "season-open-pill" : row.status === "Em atraso" ? "member-overdue-pill" : "member-inactive-pill"}>{row.status}</span>{row.balance > 0 && row.memberDues[0] && <button type="button" className="button button-secondary button-small" onClick={() => { const due = row.memberDues.find((item) => item.amount - (paymentsByDue.get(item.id) ?? 0) > 0) ?? row.memberDues[0]; setPaymentDue(due.id); setPaymentAmount(Math.max(0, due.amount - (paymentsByDue.get(due.id) ?? 0)).toFixed(2)); setSection("pagamentos"); }}>Registar pagamento</button>}</div></article>)}</div>
+                {youthRosterLoading ? <p>A carregar os plantéis…</p> : youthRosterError ? <p role="alert">{youthRosterError} <button type="button" className="button button-secondary" onClick={() => setReloadCounter((value) => value + 1)}>Tentar novamente</button></p> : youthFeeRows.length === 0 ? <EmptyState title="Ainda sem atletas jovens" detail="Adiciona atletas aos plantéis das equipas de formação na época selecionada." /> : (
+                  <div className="club-due-list">{youthFeeRows.map((row) => <article className="club-due-row" key={row.athleteId}><div className="club-member-copy"><strong>{row.fullName}</strong><small>{teamLabel(teamSeasons, row.teamSeasonId)}</small>{row.memberDues.length > 0 && <small>Pago {formatMoney(row.paid)} · Em dívida {formatMoney(row.balance)} · Limite: {formatDate(row.memberDues[0].due_date)}</small>}</div><div className="member-communication-actions"><span className={row.status === "Paga" ? "season-open-pill" : row.status === "Em atraso" ? "member-overdue-pill" : "member-inactive-pill"}>{row.status}</span>{row.balance > 0 && row.memberDues[0] && <button type="button" className="button button-secondary button-small" onClick={() => { const due = row.memberDues.find((item) => item.amount - (paymentsByDue.get(item.id) ?? 0) > 0) ?? row.memberDues[0]; setPaymentDue(due.id); setPaymentAmount(Math.max(0, due.amount - (paymentsByDue.get(due.id) ?? 0)).toFixed(2)); setSection("pagamentos"); }}>Registar pagamento</button>}</div></article>)}</div>
                 )}
               </section>
             </div>
@@ -591,19 +655,13 @@ function teamLabel(teamSeasons: EvolutionTeamSeason[], id: string) {
   const team = teamSeasons.find((item) => item.id === id);
   return team ? `${team.teams?.name ?? "Equipa"} · ${team.seasons?.name ?? "Época"}` : "Equipa";
 }
-function isYouthMember(member: Member, athletes: ClubAthlete[], teamSeasons: EvolutionTeamSeason[], today: string) {
-  if (member.member_type !== "athlete" || !member.active) return false;
-  const team = teamSeasons.find((item) => item.id === member.team_season_id);
-  const category = `${team?.teams?.name ?? ""} ${team?.teams?.category ?? ""}`.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
-  const youthCategory = /(sub[- ]?\\d{1,2}|u[- ]?\\d{1,2}|forma|junior|juven|inici|infantil|benjam|traquin|petiz)/.test(category);
-  const dateOfBirth = member.date_of_birth ?? athletes.find((athlete) => athlete.id === member.athlete_id)?.date_of_birth ?? null;
-  if (!dateOfBirth) return youthCategory;
-  const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4));
-  const age = years - (today.slice(5, 10) < dateOfBirth.slice(5, 10) ? 1 : 0);
-  return youthCategory || age < 18;
+function isYouthTeam(team: EvolutionTeamSeason) {
+  const category = `${team.teams?.name ?? ""} ${team.teams?.category ?? ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/senior|veteran/.test(category)) return false;
+  return /(sub[- ]?\d{1,2}|u[- ]?\d{1,2}|forma|junior|juven|inici|infantil|benjam|traquin|petiz)/.test(category);
 }
 function formatMonth(value: string) {
-  if (!/^\\d{4}-\\d{2}$/.test(value)) return "mês selecionado";
+  if (!/^\d{4}-\d{2}$/.test(value)) return "mês selecionado";
   return new Intl.DateTimeFormat("pt-PT", { month: "long", year: "numeric", timeZone: "Europe/Lisbon" }).format(new Date(`${value}-01T12:00:00`));
 }
 function localDate() {
