@@ -20,6 +20,7 @@ import SensitiveStaffView from "./SensitiveStaffView";
 import TrainingPlanningView from "./TrainingPlanningView";
 import EventAvailabilityEditor from "./EventAvailabilityEditor";
 import UserManagementView from "./UserManagementView";
+import StaffAreaAccessView from "./StaffAreaAccessView";
 import { staffRoleLabel } from "./domain/staff-access.js";
 import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
 
@@ -922,7 +923,7 @@ function StaffView({
   teamSeason: TeamSeason;
   teamSeasons: TeamSeason[];
 }) {
-  const [section, setSection] = useState<"users" | "coaches" | "sensitive">("users");
+  const [section, setSection] = useState<"users" | "areas" | "coaches" | "sensitive">("users");
   const [coaches, setCoaches] = useState<CoachProfileSummary[]>([]);
   const [assignments, setAssignments] = useState<TeamAssignmentSummary[]>([]);
   const [selectedCoachId, setSelectedCoachId] = useState("");
@@ -1014,10 +1015,12 @@ function StaffView({
       />
       <div className="segmented-control evolution-tabs club-tabs staff-tabs" role="tablist" aria-label="Gestão de equipa e acessos">
         <button className={section === "users" ? "selected" : ""} onClick={() => setSection("users")}>Gestão de Utilizadores</button>
+        <button className={section === "areas" ? "selected" : ""} onClick={() => setSection("areas")}>Acessos por área</button>
         <button className={section === "coaches" ? "selected" : ""} onClick={() => setSection("coaches")}>Treinadores</button>
         <button className={section === "sensitive" ? "selected" : ""} onClick={() => setSection("sensitive")}>Acessos sensíveis</button>
       </div>
       {section === "users" && <UserManagementView client={client} clubId={clubId} teamOptions={teamSeasons.map((item) => ({ id: item.id, label: `${item.teams?.name ?? "Equipa"} · ${item.seasons?.name ?? "Época"}` }))} />}
+      {section === "areas" && <StaffAreaAccessView client={client} clubId={clubId} />}
       {section === "coaches" && <>
       {message && <div className="notice-banner" role="status">{message}</div>}
       <section className="panel roster-panel">
