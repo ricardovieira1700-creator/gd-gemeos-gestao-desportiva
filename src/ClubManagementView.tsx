@@ -53,7 +53,6 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 
   const [memberName, setMemberName] = useState("");
   const [memberNumber, setMemberNumber] = useState("");
-  const [memberType, setMemberType] = useState<MemberType>("associate");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberPhone, setMemberPhone] = useState("");
   const [memberDateOfBirth, setMemberDateOfBirth] = useState("");
@@ -250,7 +249,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     event.preventDefault(); setBusy(true); setMessage("");
     const { error } = await client.from("club_members").insert({
       club_id: clubId, member_number: memberNumber.trim() ? Number(memberNumber) : null,
-      full_name: memberName.trim(), member_type: memberType,
+      full_name: memberName.trim(), member_type: "associate",
       email: memberEmail.trim() || null, phone: memberPhone.trim() || null,
       date_of_birth: memberDateOfBirth || null,
       membership_renewal_date: memberRenewalDate || null,
@@ -429,7 +428,6 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <div className="form-grid">
                   <label className="field-wide">Nome completo<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required maxLength={120} /></label>
                   <label>Número de sócio<input type="number" min="1" step="1" inputMode="numeric" value={memberNumber} onChange={(event) => setMemberNumber(event.target.value)} placeholder="Automático se ficar vazio" /></label>
-                  <label>Tipo<select value={memberType} onChange={(event) => setMemberType(event.target.value as MemberType)}>{memberTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
                   <label>Email<input type="email" autoComplete="email" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} maxLength={254} /></label>
                   <label>Telefone<input type="tel" autoComplete="tel" value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} maxLength={40} /></label>
                   <label>Data de nascimento<input type="date" value={memberDateOfBirth} onChange={(event) => setMemberDateOfBirth(event.target.value)} /></label>
