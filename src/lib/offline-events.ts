@@ -85,6 +85,22 @@ export async function removeQueuedMatchEvent(id: string): Promise<void> {
   database.close();
 }
 
+export async function clearQueuedMatchEvents(): Promise<void> {
+  if (!("indexedDB" in window)) return;
+  const database = await openQueue();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
+      transaction.objectStore(STORE_NAME).clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("Não foi possível limpar os eventos offline."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Não foi possível limpar os eventos offline."));
+    });
+  } finally {
+    database.close();
+  }
+}
+
 export async function updateQueuedMatchEvent(
   id: string,
   changes: Pick<OfflineMatchEvent, "eventType" | "elapsedSeconds" | "athleteRegistrationId" | "relatedRegistrationId" | "note">,
