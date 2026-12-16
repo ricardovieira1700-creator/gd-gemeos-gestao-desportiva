@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isInternalStaffRole, staffRoleLabel } from "./domain/staff-access.js";
-import { allStaffAreas, staffAreas, type StaffArea } from "./domain/staff-areas";
+import { staffAreas, type StaffArea } from "./domain/staff-areas";
 
 type StaffRole = "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
 type TeamOption = { id: string; label: string };
@@ -17,7 +17,7 @@ type ManagedUser = {
   team_season_ids: string[];
   areas?: StaffArea[] | null;
 };
-type UserDraft = { id: string | null; full_name: string; email: string; role: StaffRole; team_season_ids: string[]; areas: StaffArea[] };
+type UserDraft = { id: string | null; full_name: string; email: string; role: StaffRole; team_season_ids: string[] };
 
 const editableRoles: { role: StaffRole; description: string }[] = [
   { role: "admin", description: "Controlo total e gestão de acessos." },
@@ -78,12 +78,12 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
 
   function startCreate() {
     setMessage(""); setError("");
-    setDraft({ id: null, full_name: "", email: "", role: "coach", team_season_ids: [], areas: [...allStaffAreas] });
+    setDraft({ id: null, full_name: "", email: "", role: "coach", team_season_ids: [] });
   }
 
   function startEdit(user: ManagedUser) {
     setMessage(""); setError("");
-    setDraft({ id: user.id, full_name: user.full_name, email: user.email, role: user.role, team_season_ids: user.team_season_ids, areas: user.areas ?? [] });
+    setDraft({ id: user.id, full_name: user.full_name, email: user.email, role: user.role, team_season_ids: user.team_season_ids });
   }
 
   async function saveUser(event: FormEvent<HTMLFormElement>) {
@@ -100,12 +100,6 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
           email: draft.email.trim().toLowerCase(),
           team_season_ids: draft.team_season_ids,
         });
-        if (["coach", "coordinator"].includes(draft.role)) {
-          const { error: accessError } = await client.rpc("set_staff_area_permissions", {
-            p_club_id: clubId, p_profile_id: draft.id, p_areas: draft.areas,
-          });
-          if (accessError) throw new Error("A função foi guardada, mas não foi possível guardar as áreas. Tenta novamente.");
-        }
         setMessage(result?.warning ?? "Conta atualizada. Se o email mudou, a confirmação foi enviada para o novo endereço.");
       } else {
         await invoke("invite", {
@@ -115,15 +109,6 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
           role: draft.role,
           team_season_ids: draft.team_season_ids,
         });
-        if (["coach", "coordinator"].includes(draft.role)) {
-          const listed = await invoke("list", { club_id: clubId });
-          const invited = (listed?.users ?? []).find((user: ManagedUser) => user.email.toLowerCase() === draft.email.trim().toLowerCase());
-          if (!invited) throw new Error("O convite foi enviado. Edita a conta para concluir as áreas de acesso.");
-          const { error: accessError } = await client.rpc("set_staff_area_permissions", {
-            p_club_id: clubId, p_profile_id: invited.id, p_areas: draft.areas,
-          });
-          if (accessError) throw new Error("O convite foi enviado. Edita a conta para concluir as áreas de acesso.");
-        }
         setMessage("Convite enviado por email. A pessoa define a palavra-passe ao aceitar.");
       }
       setDraft(null);
@@ -182,12 +167,8 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
                 <label key={team.id}><input type="checkbox" checked={draft.team_season_ids.includes(team.id)} onChange={(event) => setDraft({ ...draft, team_season_ids: event.target.checked ? [...draft.team_season_ids, team.id] : draft.team_season_ids.filter((id) => id !== team.id) })} />{team.label}</label>
               ))}
             </fieldset>}
-            {["coach", "coordinator"].includes(draft.role) && <fieldset className="field-wide staff-team-picker"><legend>Áreas com acesso</legend>
-              <p className="privacy-hint">Seleciona as áreas disponíveis nas equipas atribuídas. As áreas de saúde e finanças seguem as regras da respetiva função.</p>
-              {staffAreas.map((area) => <label key={area.id}><input type="checkbox" checked={draft.areas.includes(area.id)} onChange={(event) => setDraft({ ...draft, areas: event.target.checked ? [...draft.areas, area.id] : draft.areas.filter((id) => id !== area.id) })} />{area.label}</label>)}
-            </fieldset>}
           </div>
-          <p className="privacy-hint">O convite é individual. A conta fica associada a uma função interna e as permissões são verificadas também pela base de dados.</p>
+          <p className="privacy-hint">Depois de guardar, usa o separador Acessos por área para configurar as áreas de treinadores e coordenadores.</p>
           <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : draft.id ? "Guardar alterações" : "Enviar convite"}</button>
         </form>
       )}
