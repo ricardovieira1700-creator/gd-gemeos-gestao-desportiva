@@ -10,7 +10,8 @@ import {
   updateQueuedMatchEvent,
   type OfflineMatchEvent,
 } from "./lib/offline-events";
-import { readLocalCache, writeLocalCache } from "./lib/offline-cache";
+import { readLocalCache, removeLocalCache, writeLocalCache } from "./lib/offline-cache";
+import { clearOfflineData, signOutAndClearOfflineData } from "./lib/session-cleanup";
 import { supabase } from "./lib/supabase";
 import EvolutionView, { type EvolutionTeamSeason } from "./EvolutionView";
 import ClubManagementView from "./ClubManagementView";
@@ -20,6 +21,7 @@ import TrainingPlanningView from "./TrainingPlanningView";
 import EventAvailabilityEditor from "./EventAvailabilityEditor";
 import UserManagementView from "./UserManagementView";
 import { staffRoleLabel } from "./domain/staff-access.js";
+import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
 
 type StaffRole = "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
 
@@ -30,6 +32,7 @@ type Profile = {
   role: StaffRole;
   login_code: string;
   is_active: boolean;
+  areas?: StaffArea[];
 };
 type ClubProfile = Profile;
 
@@ -159,6 +162,31 @@ type SquadRecord = {
   squad_role: "called_up" | "starter" | "substitute";
   is_captain: boolean;
 };
+
+function toOfflineRegistration(registration: Registration): Registration {
+  const unavailable = registration.injured
+    || (registration.availability !== null && registration.availability.status !== "available");
+  return {
+    ...registration,
+    injured: false,
+    federation_number: null,
+    federation_status: undefined,
+    registration_expires_on: null,
+    medical_exam_expires_on: null,
+    availability: unavailable
+      ? { status: "unavailable", coach_restriction: null, valid_until: null }
+      : registration.availability
+        ? { status: "available", coach_restriction: null, valid_until: null }
+        : null,
+  };
+}
+
+function cacheMatchData(matchId: string, events: MatchEventRecord[], squad: SquadRecord[]): void {
+  writeLocalCache("gd-match-data-" + matchId, {
+    events: events.map((event) => ({ ...event, note: null })),
+    squad,
+  });
+}
 
 type TabId = "home" | "plantel" | "agenda" | "treinos" | "jogos" | "evolucao" | "clube" | "staff";
 type TrainingRequest = { sessionId?: string; startsAt?: string };
@@ -379,7 +407,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
           "gd-context-" + session.user.id,
         );
         if (!cached || cached.profile.id !== session.user.id || !cached.profile.is_active || cached.teamSeasons.length === 0
-          || !["admin", "coach", "coordinator"].includes(cached.profile.role)) return false;
+          || cached.profile.role !== "admin") return false;
         setProfile(cached.profile);
         setTeamSeasons(cached.teamSeasons);
         setSelectedTeamSeasonId(cached.teamSeasons[0].id);
@@ -402,11 +430,24 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       }
 
       const currentProfile = profileData as Profile;
+      if (["coach", "coordinator"].includes(currentProfile.role)) {
+        const { data: permissions, error: permissionsError } = await client
+          .from("staff_area_permissions").select("areas").eq("profile_id", currentProfile.id).maybeSingle();
+        if (permissionsError) {
+          if (active) {
+            setError("Não foi possível verificar os acessos desta conta. Volta a iniciar sessão.");
+            setLoading(false);
+          }
+          return;
+        }
+        currentProfile.areas = permissions?.areas ?? [];
+      }
       if (!currentProfile.is_active) {
         if (active) {
           setError("Esta conta está desativada. Contacta a direção do clube.");
           setLoading(false);
         }
+        await clearOfflineData();
         await client.auth.signOut();
         return;
       }
@@ -434,7 +475,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
       }
 
       if (active) {
-        setProfile(profileData as Profile);
+        setProfile(currentProfile);
         const availableTeams = ((teamData ?? []) as unknown as TeamSeasonJoin[]).map((item) => ({
           id: item.id,
           team_id: item.team_id,
@@ -489,7 +530,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
           <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
           <h1>Configuração da conta</h1>
           <p>{error || "Não foi possível carregar o perfil."}</p>
-          <button className="button button-secondary" onClick={() => void client.auth.signOut()}>
+          <button className="button button-secondary" onClick={() => void signOutAndClearOfflineData(client)}>
             Terminar sessão
           </button>
         </div>
@@ -501,7 +542,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
   }
   if (profile.role === "health_staff" || profile.role === "wellbeing_staff") {
     if (teamSeasons.length === 0) {
-      return <main className="center-state"><div className="message-card"><h1>Sem equipa atribuída</h1><p>A direção ainda não associou esta conta a uma equipa nesta época.</p><button className="button button-secondary" onClick={() => void client.auth.signOut()}>Terminar sessão</button></div></main>;
+      return <main className="center-state"><div className="message-card"><h1>Sem equipa atribuída</h1><p>A direção ainda não associou esta conta a uma equipa nesta época.</p><button className="button button-secondary" onClick={() => void signOutAndClearOfflineData(client)}>Terminar sessão</button></div></main>;
     }
     return <SensitiveStaffView client={client} profile={profile} teamSeasons={teamSeasons} />;
   }
@@ -515,7 +556,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
           <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
           <h1>Sem equipa atribuída</h1>
           <p>A direção ainda não associou esta conta a uma equipa nesta época.</p>
-          <button className="button button-secondary" onClick={() => void client.auth.signOut()}>
+          <button className="button button-secondary" onClick={() => void signOutAndClearOfflineData(client)}>
             Terminar sessão
           </button>
         </div>
@@ -551,7 +592,7 @@ function StaffOnlyApp({ client, profile, mode }: {
       <aside className="sidebar">
         <div className="brand-lockup"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><div><strong>GD Gémeos</strong><small>Gestão do clube</small></div></div>
         <nav className="side-nav" aria-label="Navegação principal"><span className="nav-item active"><span className="nav-icon">{mode === "fiscal" ? "▤" : "♧"}</span>{mode === "fiscal" ? "Auditoria financeira" : "Gestão administrativa"}</span></nav>
-        <div className="sidebar-bottom"><span className="season-pill">{label}</span><div className="user-card"><div className="avatar">{initials(profile.full_name)}</div><div className="user-name"><strong>{profile.full_name}</strong><small>{label}</small></div><button className="icon-button" title="Terminar sessão" onClick={() => void client.auth.signOut()}>↗</button></div></div>
+        <div className="sidebar-bottom"><span className="season-pill">{label}</span><div className="user-card"><div className="avatar">{initials(profile.full_name)}</div><div className="user-name"><strong>{profile.full_name}</strong><small>{label}</small></div><button className="icon-button" title="Terminar sessão" onClick={() => void signOutAndClearOfflineData(client)}>↗</button></div></div>
       </aside>
       <div className="main-column">
         <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></header>
@@ -642,28 +683,30 @@ function ClubApp({
     let active = true;
     async function loadData() {
       setLoadingData(true);
+      const allowed = profile.role === "admin" ? allStaffAreas : profile.areas ?? [];
+      const empty = Promise.resolve({ data: [], error: null });
       const [rosterResult, trainingResult, matchResult] = await Promise.all([
-        client
+        allowed.length ? client
           .from("registrations")
           .select("id, shirt_number, position, active, injured, federation_number, federation_status, registration_expires_on, medical_exam_expires_on, athlete:athletes(id, full_name), availability:athlete_availability(status, coach_restriction, valid_until)")
           .eq("team_season_id", teamSeason.id)
           .eq("active", true)
-          .order("shirt_number", { ascending: true, nullsFirst: false }),
-        client
+          .order("shirt_number", { ascending: true, nullsFirst: false }) : empty,
+        allowed.includes("training") ? client
           .from("training_sessions")
           .select("id, title, starts_at, ends_at, venue")
           .eq("team_season_id", teamSeason.id)
-          .order("starts_at", { ascending: true }),
-        client
+          .order("starts_at", { ascending: true }) : empty,
+        allowed.includes("matches") ? client
           .from("matches")
           .select("id, opponent, is_home, kickoff_at, venue, meeting_point, arrival_at, equipment_note, period_count, period_length_minutes, actual_duration_seconds, status, home_score, away_score")
           .eq("team_season_id", teamSeason.id)
-          .order("kickoff_at", { ascending: true }),
+          .order("kickoff_at", { ascending: true }) : empty,
       ]);
 
       if (!active) return;
       const errors = [rosterResult.error, trainingResult.error, matchResult.error].filter(Boolean);
-      if (errors.length > 0 && !navigator.onLine) {
+      if (errors.length > 0 && !navigator.onLine && allowed.length === allStaffAreas.length) {
         const cached = readLocalCache<{
           registrations: Registration[];
           trainings: TrainingSession[];
@@ -692,9 +735,9 @@ function ClubApp({
       setRegistrations(nextRegistrations);
       setTrainings(nextTrainings);
       setMatches(nextMatches);
-      if (errors.length === 0) {
+      if (errors.length === 0 && allowed.length === allStaffAreas.length) {
         writeLocalCache("gd-team-data-" + teamSeason.id, {
-          registrations: nextRegistrations,
+          registrations: nextRegistrations.map(toOfflineRegistration),
           trainings: nextTrainings,
           matches: nextMatches,
         });
@@ -706,10 +749,18 @@ function ClubApp({
     return () => {
       active = false;
     };
-  }, [client, teamSeason.id, reloadCounter]);
+  }, [client, teamSeason.id, reloadCounter, profile.role, profile.areas]);
 
   const refresh = () => setReloadCounter((value) => value + 1);
-  const visibleTabs = profile.role === "admin" ? tabs : tabs.filter((item) => item.id !== "staff" && item.id !== "clube");
+  const areas = profile.role === "admin" ? allStaffAreas : profile.areas ?? [];
+  const areaForTab: Partial<Record<TabId, StaffArea>> = { plantel: "roster", treinos: "training", jogos: "matches", evolucao: "evolution" };
+  const visibleTabs = profile.role === "admin" ? tabs : tabs.filter((item) =>
+    item.id !== "staff" && item.id !== "clube"
+      && (item.id !== "agenda" || areas.includes("training") || areas.includes("matches"))
+      && (!areaForTab[item.id] || areas.includes(areaForTab[item.id]!)));
+  useEffect(() => {
+    if (!visibleTabs.some((item) => item.id === tab)) setTab("home");
+  }, [tab, visibleTabs]);
   const nextTraining = useMemo(
     () => trainings.find((item) => new Date(item.starts_at).getTime() >= Date.now()),
     [trainings],
@@ -742,7 +793,7 @@ function ClubApp({
           <div className="user-card">
             <div className="avatar">{initials(profile.full_name)}</div>
             <div className="user-name"><strong>{profile.full_name}</strong><small>{staffRoleLabel(profile.role)} · {profile.login_code || "ID pendente"}</small></div>
-            <button className="icon-button" title="Terminar sessão" onClick={() => void client.auth.signOut()}>↗</button>
+            <button className="icon-button" title="Terminar sessão" onClick={() => void signOutAndClearOfflineData(client)}>↗</button>
           </div>
         </div>
       </aside>
@@ -775,10 +826,11 @@ function ClubApp({
                   rosterCount={registrations.length}
                   nextTraining={nextTraining}
                   nextMatch={nextMatch}
-                  setTab={setTab}
+                  setTab={(next) => { if (visibleTabs.some((item) => item.id === next)) setTab(next); }}
+                  availableTabs={visibleTabs.map((item) => item.id)}
                 />
               )}
-              {tab === "plantel" && (
+              {tab === "plantel" && areas.includes("roster") && (
                 <RosterView
                   client={client}
                   profileId={profile.id}
@@ -796,7 +848,7 @@ function ClubApp({
                   onOpenTraining={(request) => { setTrainingRequest(request); setTab("treinos"); }}
                 />
               )}
-              {tab === "treinos" && (
+              {tab === "treinos" && areas.includes("training") && (
                 <TrainingPlanningView
                   client={client}
                   profile={profile}
@@ -808,7 +860,7 @@ function ClubApp({
                   onRequestHandled={() => setTrainingRequest(null)}
                 />
               )}
-              {tab === "jogos" && (
+              {tab === "jogos" && areas.includes("matches") && (
                 <GamesView
                   client={client}
                   profile={profile}
@@ -820,7 +872,7 @@ function ClubApp({
                   setNotice={setNotice}
                 />
               )}
-              {tab === "evolucao" && (
+              {tab === "evolucao" && areas.includes("evolution") && (
                 <EvolutionView
                   client={client}
                   teamSeason={teamSeason}
@@ -1032,6 +1084,7 @@ function HomeView({
   nextTraining,
   nextMatch,
   setTab,
+  availableTabs,
 }: {
   profile: Profile;
   teamName: string;
@@ -1039,6 +1092,7 @@ function HomeView({
   nextTraining?: TrainingSession;
   nextMatch?: MatchRecord;
   setTab: (tab: TabId) => void;
+  availableTabs: TabId[];
 }) {
   const firstName = profile.full_name.split(/\s+/)[0];
   return (
@@ -1076,9 +1130,9 @@ function HomeView({
         <article className="panel quick-actions-panel">
           <div className="panel-heading"><div><p className="eyebrow">Atalhos</p><h2>O que precisas?</h2></div></div>
           <div className="quick-actions">
-            <button onClick={() => setTab("plantel")}><span className="quick-icon">＋</span><span>Adicionar atleta</span><b>→</b></button>
-            <button onClick={() => setTab("agenda")}><span className="quick-icon">▦</span><span>Marcar treino</span><b>→</b></button>
-            <button onClick={() => setTab("jogos")}><span className="quick-icon">◉</span><span>Preparar jogo</span><b>→</b></button>
+            {availableTabs.includes("plantel") && <button onClick={() => setTab("plantel")}><span className="quick-icon">＋</span><span>Adicionar atleta</span><b>→</b></button>}
+            {availableTabs.includes("treinos") && <button onClick={() => setTab("treinos")}><span className="quick-icon">▦</span><span>Marcar treino</span><b>→</b></button>}
+            {availableTabs.includes("jogos") && <button onClick={() => setTab("jogos")}><span className="quick-icon">◉</span><span>Preparar jogo</span><b>→</b></button>}
           </div>
         </article>
       </section>
@@ -1898,7 +1952,7 @@ function MatchDetail({
         const nextSquad = (squadResult.data ?? []) as SquadRecord[];
         setEvents(nextEvents);
         setSquad(nextSquad);
-        writeLocalCache("gd-match-data-" + match.id, { events: nextEvents, squad: nextSquad });
+        cacheMatchData(match.id, nextEvents, nextSquad);
       }
       setNote(noteResult.data?.coach_note ?? "");
       if (!availabilityResult.error) {
@@ -1933,7 +1987,7 @@ function MatchDetail({
 
   function persistClock(next: ClockState) {
     setClock(next);
-    window.localStorage.setItem("gd-match-clock-" + match.id, JSON.stringify(next));
+    writeLocalCache("gd-match-clock-" + match.id, next);
   }
 
   async function syncQueue() {
@@ -1956,7 +2010,7 @@ function MatchDetail({
         const { data } = await client.from("match_events").select("id, sequence_number, elapsed_seconds, event_type, athlete_registration_id, related_registration_id, note").eq("match_id", match.id).order("elapsed_seconds").order("sequence_number");
         const nextEvents = (data ?? []) as MatchEventRecord[];
         setEvents(nextEvents);
-        writeLocalCache("gd-match-data-" + match.id, { events: nextEvents, squad });
+        cacheMatchData(match.id, nextEvents, squad);
         setQueued(await readQueuedMatchEvents(match.id, session.user.id));
       }
     } catch {
@@ -1972,7 +2026,7 @@ function MatchDetail({
       actual_duration_seconds: pending.actualDurationSeconds,
     }).eq("id", match.id);
     if (error) return;
-    window.localStorage.removeItem("gd-match-status-" + match.id);
+    removeLocalCache("gd-match-status-" + match.id);
     setLocalStatus(pending.status);
     setActualDuration(pending.actualDurationSeconds);
     onUpdated();
@@ -2059,7 +2113,7 @@ function MatchDetail({
       const { data } = await client.from("match_events").select("id, sequence_number, elapsed_seconds, event_type, athlete_registration_id, related_registration_id, note").eq("match_id", match.id).order("elapsed_seconds").order("sequence_number");
       const nextEvents = (data ?? []) as MatchEventRecord[];
       setEvents(nextEvents);
-      writeLocalCache("gd-match-data-" + match.id, { events: nextEvents, squad });
+      cacheMatchData(match.id, nextEvents, squad);
       onUpdated();
     }
     setEditingEventId("");
@@ -2076,7 +2130,7 @@ function MatchDetail({
       if (error) { setNotice("Não foi possível eliminar o evento."); return; }
       const nextEvents = events.filter((item) => item.id !== event.id);
       setEvents(nextEvents);
-      writeLocalCache("gd-match-data-" + match.id, { events: nextEvents, squad });
+      cacheMatchData(match.id, nextEvents, squad);
       onUpdated();
     }
     setNotice("Evento removido e resultado atualizado.");
@@ -2114,7 +2168,7 @@ function MatchDetail({
     const { data } = await client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id);
     const nextSquad = (data ?? []) as SquadRecord[];
     setSquad(nextSquad);
-    writeLocalCache("gd-match-data-" + match.id, { events, squad: nextSquad });
+    cacheMatchData(match.id, events, nextSquad);
     setNotice("Convocatória atualizada.");
   }
 
@@ -2132,7 +2186,7 @@ function MatchDetail({
     const { data } = await client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id);
     const nextSquad = (data ?? []) as SquadRecord[];
     setSquad(nextSquad);
-    writeLocalCache("gd-match-data-" + match.id, { events, squad: nextSquad });
+    cacheMatchData(match.id, events, nextSquad);
   }
 
   async function copySquadToWhatsApp() {
@@ -2184,10 +2238,7 @@ function MatchDetail({
   async function changeStatus(status: MatchRecord["status"]) {
     const newActualDuration = status === "finished" ? elapsedNow : actualDuration;
     if (!navigator.onLine) {
-      window.localStorage.setItem(
-        "gd-match-status-" + match.id,
-        JSON.stringify({ status, actualDurationSeconds: newActualDuration }),
-      );
+      writeLocalCache("gd-match-status-" + match.id, { status, actualDurationSeconds: newActualDuration });
       setLocalStatus(status);
       setActualDuration(newActualDuration);
       if (status === "finished" && clock.startedAt) {
@@ -2207,7 +2258,7 @@ function MatchDetail({
     if (status === "finished" && clock.startedAt) {
       persistClock({ elapsedSeconds: elapsedNow, startedAt: null });
     }
-    window.localStorage.removeItem("gd-match-status-" + match.id);
+    removeLocalCache("gd-match-status-" + match.id);
     setLocalStatus(status);
     setActualDuration(newActualDuration);
     onUpdated();
@@ -2435,26 +2486,14 @@ function AthleteReviews({
 type ClockState = { elapsedSeconds: number; startedAt: number | null };
 
 function readClock(matchId: string): ClockState {
-  try {
-    const value = window.localStorage.getItem("gd-match-clock-" + matchId);
-    if (!value) return { elapsedSeconds: 0, startedAt: null };
-    const parsed = JSON.parse(value) as ClockState;
-    return { elapsedSeconds: Math.max(0, parsed.elapsedSeconds || 0), startedAt: parsed.startedAt || null };
-  } catch {
-    return { elapsedSeconds: 0, startedAt: null };
-  }
+  const cached = readLocalCache<ClockState>("gd-match-clock-" + matchId);
+  return { elapsedSeconds: Math.max(0, cached?.elapsedSeconds || 0), startedAt: cached?.startedAt || null };
 }
 
 function readPendingStatus(matchId: string): { status: MatchRecord["status"]; actualDurationSeconds: number | null } | null {
-  try {
-    const saved = window.localStorage.getItem("gd-match-status-" + matchId);
-    if (!saved) return null;
-    const parsed = JSON.parse(saved) as { status?: MatchRecord["status"]; actualDurationSeconds?: number | null };
-    if (!parsed.status || !["scheduled", "live", "finished"].includes(parsed.status)) return null;
-    return { status: parsed.status, actualDurationSeconds: parsed.actualDurationSeconds ?? null };
-  } catch {
-    return null;
-  }
+  const cached = readLocalCache<{ status?: MatchRecord["status"]; actualDurationSeconds?: number | null }>("gd-match-status-" + matchId);
+  if (!cached?.status || !["scheduled", "live", "finished"].includes(cached.status)) return null;
+  return { status: cached.status, actualDurationSeconds: cached.actualDurationSeconds ?? null };
 }
 
 function maxEventTime(events: MatchEventRecord[]) {
