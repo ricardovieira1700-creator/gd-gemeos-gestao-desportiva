@@ -810,7 +810,7 @@ function ClubApp({
                 <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} accessMode="admin" />
               )}
               {tab === "staff" && profile.role === "admin" && (
-                <StaffView client={client} clubId={profile.club_id} profileId={profile.id} teamSeason={teamSeason} teamSeasons={teamSeasons} />
+                <StaffView client={client} clubId={profile.club_id} profileId={profile.id} teamSeason={teamSeason} teamSeasons={teamSeasons} isPrimaryAdmin={session.user.id === "565e3d28-60ca-4e92-a627-d6b8ca846b2c"} />
               )}
             </>
           )}
@@ -837,14 +837,16 @@ function StaffView({
   profileId,
   teamSeason,
   teamSeasons,
+  isPrimaryAdmin,
 }: {
   client: SupabaseClient<any>;
   clubId: string;
   profileId: string;
   teamSeason: TeamSeason;
   teamSeasons: TeamSeason[];
+  isPrimaryAdmin: boolean;
 }) {
-  const [section, setSection] = useState<"users" | "coaches" | "sensitive">("users");
+  const [section, setSection] = useState<"users" | "coaches" | "sensitive">(isPrimaryAdmin ? "users" : "coaches");
   const [coaches, setCoaches] = useState<CoachProfileSummary[]>([]);
   const [assignments, setAssignments] = useState<TeamAssignmentSummary[]>([]);
   const [selectedCoachId, setSelectedCoachId] = useState("");
@@ -935,11 +937,11 @@ function StaffView({
         subtitle={`${teamSeason.teams?.name ?? "Equipa"} · ${teamSeason.seasons?.name ?? "Época"}`}
       />
       <div className="segmented-control evolution-tabs club-tabs staff-tabs" role="tablist" aria-label="Gestão de equipa e acessos">
-        <button className={section === "users" ? "selected" : ""} onClick={() => setSection("users")}>Gestão de Utilizadores</button>
+        {isPrimaryAdmin && <button className={section === "users" ? "selected" : ""} onClick={() => setSection("users")}>Gestão de Utilizadores</button>}
         <button className={section === "coaches" ? "selected" : ""} onClick={() => setSection("coaches")}>Treinadores</button>
         <button className={section === "sensitive" ? "selected" : ""} onClick={() => setSection("sensitive")}>Acessos sensíveis</button>
       </div>
-      {section === "users" && <UserManagementView client={client} clubId={clubId} teamOptions={teamSeasons.map((item) => ({ id: item.id, label: `${item.teams?.name ?? "Equipa"} · ${item.seasons?.name ?? "Época"}` }))} />}
+      {isPrimaryAdmin && section === "users" && <UserManagementView client={client} clubId={clubId} teamOptions={teamSeasons.map((item) => ({ id: item.id, label: `${item.teams?.name ?? "Equipa"} · ${item.seasons?.name ?? "Época"}` }))} />}
       {section === "coaches" && <>
       {message && <div className="notice-banner" role="status">{message}</div>}
       <section className="panel roster-panel">
