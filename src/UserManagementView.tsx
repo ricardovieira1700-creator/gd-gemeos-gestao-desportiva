@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isInternalStaffRole, staffRoleLabel } from "./domain/staff-access.js";
+import { allStaffAreas, staffAreas, type StaffArea } from "./domain/staff-areas";
 
 type StaffRole = "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
 type TeamOption = { id: string; label: string };
@@ -14,8 +15,9 @@ type ManagedUser = {
   is_active: boolean;
   last_sign_in_at: string | null;
   team_season_ids: string[];
+  areas?: StaffArea[] | null;
 };
-type UserDraft = { id: string | null; full_name: string; email: string; role: StaffRole; team_season_ids: string[] };
+type UserDraft = { id: string | null; full_name: string; email: string; role: StaffRole; team_season_ids: string[]; areas: StaffArea[] };
 
 const editableRoles: { role: StaffRole; description: string }[] = [
   { role: "admin", description: "Controlo total e gestão de acessos." },
@@ -54,13 +56,19 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
     let active = true;
     setLoading(true);
     setError("");
-    void invoke("list", { club_id: clubId }).then((data) => {
-      if (active) setUsers((data?.users ?? []).filter((user: ManagedUser) => isInternalStaffRole(user.role)));
+    void Promise.all([
+      invoke("list", { club_id: clubId }),
+      client.from("staff_area_permissions").select("profile_id, areas"),
+    ]).then(([data, permissions]) => {
+      if (permissions.error) throw new Error("Não foi possível carregar as permissões por área.");
+      const byUser = new Map((permissions.data ?? []).map((row: { profile_id: string; areas: StaffArea[] }) => [row.profile_id, row.areas]));
+      if (active) setUsers((data?.users ?? []).filter((user: ManagedUser) => isInternalStaffRole(user.role))
+        .map((user: ManagedUser) => ({ ...user, areas: byUser.get(user.id) ?? null })));
     }).catch((reason: unknown) => {
       if (active) setError(reason instanceof Error ? reason.message : "Não foi possível carregar as contas.");
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [clubId, reloadCounter]);
+  }, [client, clubId, reloadCounter]);
 
   const visibleUsers = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-PT");
@@ -70,12 +78,12 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
 
   function startCreate() {
     setMessage(""); setError("");
-    setDraft({ id: null, full_name: "", email: "", role: "coach", team_season_ids: [] });
+    setDraft({ id: null, full_name: "", email: "", role: "coach", team_season_ids: [], areas: [...allStaffAreas] });
   }
 
   function startEdit(user: ManagedUser) {
     setMessage(""); setError("");
-    setDraft({ id: user.id, full_name: user.full_name, email: user.email, role: user.role, team_season_ids: user.team_season_ids });
+    setDraft({ id: user.id, full_name: user.full_name, email: user.email, role: user.role, team_season_ids: user.team_season_ids, areas: user.areas ?? [] });
   }
 
   async function saveUser(event: FormEvent<HTMLFormElement>) {
@@ -92,6 +100,12 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
           email: draft.email.trim().toLowerCase(),
           team_season_ids: draft.team_season_ids,
         });
+        if (["coach", "coordinator"].includes(draft.role)) {
+          const { error: accessError } = await client.rpc("set_staff_area_permissions", {
+            p_club_id: clubId, p_profile_id: draft.id, p_areas: draft.areas,
+          });
+          if (accessError) throw new Error("A função foi guardada, mas não foi possível guardar as áreas. Tenta novamente.");
+        }
         setMessage(result?.warning ?? "Conta atualizada. Se o email mudou, a confirmação foi enviada para o novo endereço.");
       } else {
         await invoke("invite", {
@@ -101,6 +115,15 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
           role: draft.role,
           team_season_ids: draft.team_season_ids,
         });
+        if (["coach", "coordinator"].includes(draft.role)) {
+          const listed = await invoke("list", { club_id: clubId });
+          const invited = (listed?.users ?? []).find((user: ManagedUser) => user.email.toLowerCase() === draft.email.trim().toLowerCase());
+          if (!invited) throw new Error("O convite foi enviado. Edita a conta para concluir as áreas de acesso.");
+          const { error: accessError } = await client.rpc("set_staff_area_permissions", {
+            p_club_id: clubId, p_profile_id: invited.id, p_areas: draft.areas,
+          });
+          if (accessError) throw new Error("O convite foi enviado. Edita a conta para concluir as áreas de acesso.");
+        }
         setMessage("Convite enviado por email. A pessoa define a palavra-passe ao aceitar.");
       }
       setDraft(null);
@@ -159,6 +182,10 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
                 <label key={team.id}><input type="checkbox" checked={draft.team_season_ids.includes(team.id)} onChange={(event) => setDraft({ ...draft, team_season_ids: event.target.checked ? [...draft.team_season_ids, team.id] : draft.team_season_ids.filter((id) => id !== team.id) })} />{team.label}</label>
               ))}
             </fieldset>}
+            {["coach", "coordinator"].includes(draft.role) && <fieldset className="field-wide staff-team-picker"><legend>Áreas com acesso</legend>
+              <p className="privacy-hint">Seleciona as áreas disponíveis nas equipas atribuídas. As áreas de saúde e finanças seguem as regras da respetiva função.</p>
+              {staffAreas.map((area) => <label key={area.id}><input type="checkbox" checked={draft.areas.includes(area.id)} onChange={(event) => setDraft({ ...draft, areas: event.target.checked ? [...draft.areas, area.id] : draft.areas.filter((id) => id !== area.id) })} />{area.label}</label>)}
+            </fieldset>}
           </div>
           <p className="privacy-hint">O convite é individual. A conta fica associada a uma função interna e as permissões são verificadas também pela base de dados.</p>
           <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : draft.id ? "Guardar alterações" : "Enviar convite"}</button>
@@ -172,7 +199,7 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
           <div className="empty-state"><strong>{users.length ? "Sem resultados" : "Ainda não há contas internas"}</strong><span>{users.length ? "Experimenta outro nome ou email." : "Cria contas individuais para direção, secretaria, conselho fiscal, coordenadores e treinadores."}</span></div>
         ) : <div className="staff-users-list">{visibleUsers.map((user) => (
           <article className={user.is_active ? "staff-user-card" : "staff-user-card is-inactive"} key={user.id}>
-            <div className="staff-user-copy"><div className="staff-user-title"><strong>{user.full_name}</strong><span className={user.is_active ? "staff-account-status active" : "staff-account-status"}>{user.is_active ? "Ativa" : "Desativada"}</span></div><small>{staffRoleLabel(user.role)} · {user.email}</small><small>ID do clube: {user.login_code || "A gerar"}{user.last_sign_in_at ? ` · Último acesso ${new Date(user.last_sign_in_at).toLocaleDateString("pt-PT")}` : " · Ainda sem sessão"}</small>{user.team_season_ids.length > 0 && <small>Equipas: {user.team_season_ids.map((id) => teamOptions.find((team) => team.id === id)?.label ?? "Equipa").join(", ")}</small>}</div>
+            <div className="staff-user-copy"><div className="staff-user-title"><strong>{user.full_name}</strong><span className={user.is_active ? "staff-account-status active" : "staff-account-status"}>{user.is_active ? "Ativa" : "Desativada"}</span></div><small>{staffRoleLabel(user.role)} · {user.email}</small><small>ID do clube: {user.login_code || "A gerar"}{user.last_sign_in_at ? ` · Último acesso ${new Date(user.last_sign_in_at).toLocaleDateString("pt-PT")}` : " · Ainda sem sessão"}</small>{user.team_season_ids.length > 0 && <small>Equipas: {user.team_season_ids.map((id) => teamOptions.find((team) => team.id === id)?.label ?? "Equipa").join(", ")}</small>}{["coach", "coordinator"].includes(user.role) && <small>Áreas: {staffAreas.filter((area) => user.areas?.includes(area.id)).map((area) => area.label).join(", ") || "Sem acesso"}</small>}</div>
             <div className="staff-user-actions"><button className="button button-secondary button-small" disabled={busy} onClick={() => startEdit(user)}>Editar</button><button className="button button-secondary button-small" disabled={busy || !user.is_active} onClick={() => void sendPasswordReset(user)}>Redefinir acesso</button><button className={user.is_active ? "button button-danger button-small" : "button button-primary button-small"} disabled={busy} onClick={() => void setActive(user, !user.is_active)}>{user.is_active ? "Bloquear" : "Reativar"}</button></div>
           </article>
         ))}</div>}
