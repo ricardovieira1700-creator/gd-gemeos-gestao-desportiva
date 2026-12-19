@@ -24,6 +24,7 @@ import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
 import ClubCalendarReference from "./ClubCalendarReference";
 import ClubCalendarView from "./ClubCalendarView";
+import ActionDialog from "./ActionDialog";
 import type { Fixture } from "./domain/club-calendar";
 import { staffRoleLabel } from "./domain/staff-access.js";
 import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
@@ -1520,6 +1521,7 @@ function RosterView({
     <div className="page-stack">
       <PageTitle eyebrow={`Época ${teamSeason.seasons?.name ?? ""}`} title={`Plantel ${teamSeason.teams?.name ?? ""}`} subtitle={registrations.length + " atletas inscritos"} action={<button className="button button-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "Fechar" : "＋ Adicionar atleta"}</button>} />
       {showForm && (
+        <ActionDialog label="Adicionar atleta" onClose={() => setShowForm(false)}>
         <form className="panel form-panel" onSubmit={(event) => void createAthlete(event)}>
           <div className="panel-heading"><div><p className="eyebrow">Novo registo</p><h2>Ficha de atleta</h2></div></div>
           <div className="form-grid">
@@ -1530,8 +1532,10 @@ function RosterView({
           <p className="privacy-hint">Os perfis são internos à direção e aos treinadores. Os atletas não recebem contas de acesso.</p>
           <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar atleta"}</button>
         </form>
+        </ActionDialog>
       )}
       {selected && !editing && (
+        <ActionDialog label="Perfil do atleta" onClose={() => { setSelected(null); setEditing(false); }}>
         <article className="panel athlete-detail">
           <button type="button" className="close-button" onClick={() => { setSelected(null); setEditing(false); }} aria-label="Fechar perfil">×</button>
           <p className="eyebrow">Perfil do atleta · {teamSeason.teams?.name ?? "Equipa"}</p>
@@ -1611,8 +1615,10 @@ function RosterView({
             <button type="button" className="button button-danger button-small" disabled={busyRemove} onClick={() => void removeAthlete()}>{busyRemove ? "A remover…" : "Remover do plantel"}</button>
           </div>
         </article>
+        </ActionDialog>
       )}
       {selected && editing && (
+        <ActionDialog label="Editar atleta" onClose={() => setEditing(false)}>
         <form className="panel form-panel" onSubmit={(event) => void saveAthlete(event)}>
           <button type="button" className="close-button" onClick={() => setEditing(false)} aria-label="Cancelar edição">×</button>
           <div className="panel-heading"><div><p className="eyebrow">Ficha de atleta</p><h2>Editar atleta</h2></div></div>
@@ -1639,6 +1645,7 @@ function RosterView({
             <button type="button" className="button button-secondary" onClick={() => setEditing(false)}>Cancelar</button>
           </div>
         </form>
+        </ActionDialog>
       )}
       <section className="panel roster-panel">
         <div className="roster-toolbar"><div><p className="eyebrow">{teamSeason.teams?.name ?? "Equipa"}</p><h2>Jogadores</h2></div><span className="count-pill">{registrations.length}</span></div>
@@ -1841,6 +1848,7 @@ function GamesView({
         <>
           <PageTitle eyebrow="Competição" title="Jogos" subtitle="Preparação, convocatória e registo ao vivo" action={<button className="button button-primary" onClick={() => setShowForm((value) => !value)}>{showForm ? "Fechar" : "＋ Criar jogo"}</button>} />
           {showForm && (
+            <ActionDialog label="Criar jogo" onClose={() => setShowForm(false)}>
             <form className="panel form-panel" onSubmit={(event) => void createMatch(event)}>
               <div className="panel-heading"><div><p className="eyebrow">Novo jogo</p><h2>Ficha da partida</h2></div></div>
               <div className="form-grid">
@@ -1860,6 +1868,7 @@ function GamesView({
               <p className="privacy-hint">A duração inicial é 2 × {periodLength || 45} min. O tempo efetivo do jogo é guardado ao terminar, incluindo compensação.</p>
               <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar jogo"}</button>
             </form>
+            </ActionDialog>
           )}
           <section className="panel games-panel">
             <div className="roster-toolbar"><div><p className="eyebrow">Época {teamSeason.seasons?.name}</p><h2>Calendário de jogos</h2></div><span className="count-pill">{matches.length}</span></div>
