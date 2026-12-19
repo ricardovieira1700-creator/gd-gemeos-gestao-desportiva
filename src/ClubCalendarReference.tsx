@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fixturesFor, weeklySchedule, type Fixture } from "./domain/club-calendar";
+import SelectMenu from "./SelectMenu";
 
 type Team = { id: string; teams: { name: string; category?: string } | null; seasons: { name: string } | null };
 export default function ClubCalendarReference({ team, global, onPrepareMatch, onPrepareTraining }: { team: Team; global: boolean; onPrepareMatch?: (fixture: Fixture) => void; onPrepareTraining?: (startsAt: string) => void }) {
@@ -27,7 +28,8 @@ export default function ClubCalendarReference({ team, global, onPrepareMatch, on
     </div>
     {view === "fixtures" ? <>
       {fixtures.length ? <>
-        <label>Mostrar <select value={filter} onChange={e => setFilter(e.target.value as "all" | "upcoming")}><option value="all">Toda a época</option><option value="upcoming">A partir de hoje</option></select></label>
+        <div className="calendar-filter"><span>Mostrar</span><SelectMenu label="Mostrar jogos" value={filter} onChange={value => setFilter(value as "all" | "upcoming")}
+          options={[{ value: "all", label: "Toda a época" }, { value: "upcoming", label: "A partir de hoje" }]} /></div>
         <p className="privacy-hint">Datas e casa/fora conforme o cartaz. Horários e locais por confirmar. Estes dados são de referência e não criam convocatórias.</p>
         <div className="calendar-reference-list">{visible.map(f => <div key={f.date} className="direction-row">
           <span><b>{f.opponent}</b><small>{new Date(f.date + "T12:00:00").toLocaleDateString("pt-PT")} · {f.home ? "Casa" : "Fora"}</small></span>
