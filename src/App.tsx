@@ -141,6 +141,7 @@ type MatchRecord = {
   opponent: string;
   is_home: boolean;
   kickoff_at: string;
+  kickoff_time_confirmed?: boolean;
   venue: string | null;
   meeting_point: string | null;
   arrival_at: string | null;
@@ -708,7 +709,7 @@ function ClubApp({
           .order("starts_at", { ascending: true }) : empty,
         allowed.includes("matches") ? client
           .from("matches")
-          .select("id, opponent, is_home, kickoff_at, venue, meeting_point, arrival_at, equipment_note, period_count, period_length_minutes, actual_duration_seconds, status, home_score, away_score")
+          .select("id, opponent, is_home, kickoff_at, kickoff_time_confirmed, venue, meeting_point, arrival_at, equipment_note, period_count, period_length_minutes, actual_duration_seconds, status, home_score, away_score")
           .eq("team_season_id", teamSeason.id)
           .order("kickoff_at", { ascending: true }) : empty,
       ]);
@@ -1677,7 +1678,8 @@ function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canSeeRefe
   const rangeEnd = new Date();
   rangeEnd.setDate(rangeEnd.getDate() + (mode === "week" ? 7 : 31));
   const upcomingTraining = trainings.filter((item) => new Date(item.starts_at) >= new Date() && new Date(item.starts_at) <= rangeEnd);
-  const upcomingMatches = matches.filter((item) => item.status !== "finished" && new Date(item.kickoff_at) >= new Date() && new Date(item.kickoff_at) <= rangeEnd);
+  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+  const upcomingMatches = matches.filter((item) => item.status !== "finished" && new Date(item.kickoff_at) >= (item.kickoff_time_confirmed === false ? startOfToday : new Date()) && new Date(item.kickoff_at) <= rangeEnd);
   const teamName = teamSeason.teams?.name ?? "Equipa";
   const events = [
     ...upcomingTraining.map((item) => ({ id: item.id, kind: "training" as const, date: item.starts_at, title: item.title, place: item.venue, item })),
@@ -1704,7 +1706,7 @@ function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canSeeRefe
               <div className="agenda-event-wrap" key={event.kind + event.id}>
                 <div className="agenda-event">
                   <div className={event.kind === "match" ? "agenda-event-icon match" : "agenda-event-icon"}>{event.kind === "match" ? "◉" : "▦"}</div>
-                  <div className="agenda-event-copy"><span className="event-type">{event.kind === "match" ? "Jogo" : "Treino"} · {formatTime(event.date)}</span><strong>{event.title}</strong><small>{event.place || "Local por definir"}</small></div>
+                  <div className="agenda-event-copy"><span className="event-type">{event.kind === "match" ? "Jogo" : "Treino"} · {event.kind === "match" && event.item.kickoff_time_confirmed === false ? "Hora por confirmar" : formatTime(event.date)}</span><strong>{event.title}</strong><small>{event.place || "Local por definir"}</small></div>
                   <div className="agenda-date"><strong>{formatShortDate(event.date)}</strong><small>{formatWeekday(event.date)}</small></div>
                   {event.kind === "training" && <button className="button button-secondary button-small" onClick={() => onOpenTraining({ sessionId: event.id })}>Abrir ficha</button>}
                 </div>
@@ -1753,6 +1755,23 @@ function GamesView({
   const [periodLength, setPeriodLength] = useState("45");
   const [busy, setBusy] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<MatchRecord | null>(null);
+  const [confirmMatch, setConfirmMatch] = useState<MatchRecord | null>(null);
+  const [confirmTime, setConfirmTime] = useState("");
+
+  async function confirmKickoff(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!confirmMatch || !confirmTime) return;
+    const date = new Date(confirmMatch.kickoff_at);
+    const [hours, minutes] = confirmTime.split(":").map(Number);
+    date.setHours(hours, minutes, 0, 0);
+    setBusy(true);
+    const { error } = await client.from("matches").update({
+      kickoff_at: date.toISOString(), kickoff_time_confirmed: true,
+    }).eq("id", confirmMatch.id).eq("team_season_id", teamSeason.id);
+    setBusy(false);
+    if (error) { setNotice("Não foi possível confirmar a hora."); return; }
+    setConfirmMatch(null); setConfirmTime(""); setNotice("Hora do jogo confirmada."); onCreated();
+  }
 
   useEffect(() => {
     if (!fixtureRequest) return;
@@ -1802,6 +1821,7 @@ function GamesView({
       opponent: opponent.trim(),
       is_home: isHome,
       kickoff_at: new Date(kickoffValue).toISOString(),
+      kickoff_time_confirmed: true,
       venue: venue.trim() || null,
       meeting_point: meetingPoint.trim() || null,
       arrival_at: arrival ? new Date(arrival).toISOString() : null,
@@ -1876,7 +1896,14 @@ function GamesView({
               <EmptyState title="Ainda não há jogos" detail="Cria a primeira ficha de jogo para preparar a convocatória." />
             ) : (
               <div className="games-list">
-                {matches.map((match) => (
+                {matches.map((match) => match.kickoff_time_confirmed === false ? (
+                  <div className="game-row" key={match.id}>
+                    <span className="game-date"><strong>{formatShortDate(match.kickoff_at)}</strong><small>Hora por confirmar</small></span>
+                    <span className="game-opponent"><small>{match.is_home ? "Casa" : "Fora"}</small><strong>{match.opponent}</strong><small>Local por definir</small></span>
+                    <button className="button button-secondary button-small" onClick={() => { setConfirmMatch(match); setConfirmTime(""); }}>Confirmar hora</button>
+                    <button className="text-button" onClick={() => setSelectedMatch(match)}>Abrir →</button>
+                  </div>
+                ) : (
                   <button className="game-row" key={match.id} onClick={() => setSelectedMatch(match)}>
                     <span className="game-date"><strong>{formatShortDate(match.kickoff_at)}</strong><small>{formatTime(match.kickoff_at)}</small></span>
                     <span className="game-opponent"><small>{match.is_home ? "Casa" : "Fora"}</small><strong>{match.is_home ? (teamSeason.teams?.name ?? "Equipa") + " vs. " + match.opponent : match.opponent + " vs. " + (teamSeason.teams?.name ?? "Equipa")}</strong><small>{match.venue || "Local por definir"}</small></span>
@@ -1887,6 +1914,13 @@ function GamesView({
               </div>
             )}
           </section>
+          {confirmMatch && <ActionDialog label="Confirmar hora do jogo" onClose={() => setConfirmMatch(null)}>
+            <form className="panel form-panel" onSubmit={event => void confirmKickoff(event)}>
+              <div className="panel-heading"><div><p className="eyebrow">{confirmMatch.opponent}</p><h2>Confirmar hora</h2></div></div>
+              <div className="form-grid"><label>Hora de início<input type="time" required value={confirmTime} onChange={event => setConfirmTime(event.target.value)} /></label></div>
+              <button className="button button-primary" disabled={busy}>Guardar hora</button>
+            </form>
+          </ActionDialog>}
         </>
       )}
     </div>
