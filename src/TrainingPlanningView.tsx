@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import TacticalBoard, { TacticalBoardPreview } from "./TacticalBoard";
 import EventAvailabilityEditor from "./EventAvailabilityEditor";
+import ActionDialog from "./ActionDialog";
 
 type Profile = { id: string; club_id: string; full_name: string; role: "admin" | "coach" | "coordinator" | "secretary" | "fiscal" | "health_staff" | "wellbeing_staff" };
 type TeamSeason = {
@@ -555,7 +556,7 @@ export default function TrainingPlanningView({
         )}
 
         {section === "overview" && <>
-          {editor && <form className="panel training-session-form" onSubmit={(event) => void saveSession(event)}>
+          {editor && <ActionDialog label="Ficha de treino" onClose={() => { closeExerciseComposer(); setEditor(null); }}><form className="panel training-session-form" onSubmit={(event) => void saveSession(event)}>
             <div className="panel-heading"><div><p className="eyebrow">{editor.id ? "Editar ficha" : "Nova unidade de treino"}</p><h2>{editor.title || "Ficha de treino"}</h2></div><button type="button" className="text-button" onClick={() => { closeExerciseComposer(); setEditor(null); }}>Fechar</button></div>
             <div className="training-form-section"><h3>Identificação da sessão</h3><div className="training-session-grid">
               <label>Título da ficha<input required value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} placeholder="Treino de circulação" /></label>
@@ -595,10 +596,10 @@ export default function TrainingPlanningView({
             </div></div>
             <div className="training-form-section"><h3>Observações pós-treino</h3><label className="training-field-full">Cumprimento dos objetivos e incidências<textarea value={editor.post_training_notes ?? ""} onChange={(event) => setEditor({ ...editor, post_training_notes: event.target.value })} placeholder="Regista aspetos coletivos do treino; evita incluir dados clínicos detalhados neste campo." /></label><p className="privacy-hint">Para informação clínica individual, usa a área de saúde com acesso restrito.</p></div>
             <div className="training-save-row"><span>{editor.exercises.reduce((total, item) => total + (Number(item.duration_minutes) || 0), 0) + (Number(editor.initial_duration_minutes) || 0) + (Number(editor.final_duration_minutes) || 0)} min distribuídos pelas fases</span><button type="submit" className="button button-primary" disabled={saving || editor.exercises.length === 0}>{saving ? "A guardar…" : "Guardar ficha"}</button></div>
-          </form>}
+          </form></ActionDialog>}
 
-          {editor && exerciseDraft && <div className="training-exercise-modal-backdrop">
-            <section className="training-exercise-modal" role="dialog" aria-modal="true" aria-labelledby="training-exercise-modal-title">
+          {editor && exerciseDraft && <ActionDialog label="Criar exercício" onClose={closeExerciseComposer}>
+            <section className="training-exercise-modal">
               <div className="training-exercise-modal-heading"><div><p className="eyebrow">Planeamento · Exercício {editor.exercises.length + 1} de 30</p><h2 id="training-exercise-modal-title">Criar exercício</h2><p>Define a dinâmica, organiza o espaço e desenha o esquema tático.</p></div><button type="button" className="exercise-close-button" aria-label="Fechar criação do exercício" onClick={closeExerciseComposer}>×</button></div>
               <div className="exercise-source-toolbar"><div><span className="exercise-source-mark">▤</span><span><strong>Começar de um exercício existente?</strong><small>{libraryExercises.length} exercícios na biblioteca do clube</small></span></div><button type="button" className="button button-secondary button-small" aria-expanded={libraryOpen} onClick={() => setLibraryOpen((open) => !open)}>{libraryOpen ? "Fechar biblioteca" : "Escolher da biblioteca"}</button></div>
               {libraryOpen && <section className="exercise-library-picker">
@@ -610,7 +611,7 @@ export default function TrainingPlanningView({
                 <div className="training-exercise-modal-actions"><button type="button" className="button button-secondary" onClick={closeExerciseComposer}>Cancelar</button><button type="submit" className="button button-primary">Adicionar à ficha</button></div>
               </form>
             </section>
-          </div>}
+          </ActionDialog>}
 
           <section className="panel training-panel">
             <div className="panel-heading"><div><p className="eyebrow">Época {teamSeason.seasons?.name}</p><h2>Fichas de treino</h2></div><div className="training-quick-stats"><span><strong>{sessions.length}</strong> sessões</span><span><strong>{presentCount}</strong> presenças registadas</span></div></div>
@@ -711,7 +712,7 @@ function SessionCard({ client, profileId, setNotice, session, exercises, microcy
   return <article className="training-session-card">
     <div className="training-session-card-top"><div className="training-session-date"><strong>{new Date(session.starts_at).toLocaleDateString("pt-PT", { day: "2-digit" })}</strong><small>{new Date(session.starts_at).toLocaleDateString("pt-PT", { month: "short" })}</small></div><div className="training-session-main"><div className="training-session-kicker">{session.session_number ? `Sessão n.º ${session.session_number} · ` : ""}{displayTime(session.starts_at)} · {session.duration_total_minutes ?? "—"} min</div><h3>{session.title}</h3><p>{session.primary_coach || "Treinador por indicar"}{session.assistant_coach ? ` · Adjunto ${session.assistant_coach}` : ""}{session.venue ? ` · ${session.venue}` : ""}</p><div className="training-tags">{microcycle && <span>{microcycle.title}</span>}{session.team_variant && <span>Equipa {session.team_variant}</span>}<span>{exercises.length} {exercises.length === 1 ? "exercício" : "exercícios"}</span><span>{present}/{registrations.length} presentes</span>{session.execution_recorded_at && <span>Execução registada · {actualExerciseMinutes}/{plannedExerciseMinutes} min</span>}</div></div><div className="training-session-actions"><button className="button button-secondary button-small" onClick={() => setExpanded(!expanded)}>{expanded ? "Fechar assiduidade" : "Registar presenças"}</button>{canManage && <button className="button button-secondary button-small" onClick={onExecution}>Registar execução</button>}{canManage && <button className="button button-secondary button-small" onClick={onEdit}>Editar</button>}<button className="button button-secondary button-small" onClick={onDuplicate}>Duplicar</button><button className="button button-secondary button-small" onClick={onPrint}>PDF</button></div></div>
     <div className="training-objective-strip"><span><small>Técnico-tático</small><strong>{session.technical_tactical_objective || "Por definir"}</strong></span><span><small>Físico</small><strong>{session.physical_objective || "Por definir"}</strong></span><span><small>Psicossocial</small><strong>{session.psychosocial_objective || "Por definir"}</strong></span></div>
-    {expanded && <div className="training-attendance-panel"><div className="training-attendance-heading"><div><strong>Assiduidade</strong><small>{marked} de {registrations.length} estados marcados · {present} presenças</small></div><span>{registrations.length ? Math.round((present / registrations.length) * 100) : 0}%</span></div>{registrations.length ? <div className="training-attendance-grid">{registrations.map((player) => <label key={player.id}><span>{player.shirt_number ? `#${player.shirt_number} · ` : ""}{player.athlete?.full_name ?? "Atleta"}</span><select value={attendanceMap[player.id] ?? "pending"} disabled={busyRegistration === player.id} onChange={(event) => onAttendance(session.id, player.id, event.target.value)}><option value="pending">Por marcar</option>{attendanceStates.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}</div> : <p className="training-empty-inline">Adiciona atletas ao plantel para registar a assiduidade.</p>}<EventAvailabilityEditor client={client} eventType="training" eventId={session.id} registrations={registrations} profileId={profileId} setNotice={setNotice} /></div>}
+    {expanded && <ActionDialog label="Registar presenças" onClose={() => setExpanded(false)}><div className="training-attendance-panel"><div className="training-attendance-heading"><div><strong>Assiduidade</strong><small>{marked} de {registrations.length} estados marcados · {present} presenças</small></div><span>{registrations.length ? Math.round((present / registrations.length) * 100) : 0}%</span></div>{registrations.length ? <div className="training-attendance-grid">{registrations.map((player) => <label key={player.id}><span>{player.shirt_number ? `#${player.shirt_number} · ` : ""}{player.athlete?.full_name ?? "Atleta"}</span><select value={attendanceMap[player.id] ?? "pending"} disabled={busyRegistration === player.id} onChange={(event) => onAttendance(session.id, player.id, event.target.value)}><option value="pending">Por marcar</option>{attendanceStates.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}</div> : <p className="training-empty-inline">Adiciona atletas ao plantel para registar a assiduidade.</p>}<EventAvailabilityEditor client={client} eventType="training" eventId={session.id} registrations={registrations} profileId={profileId} setNotice={setNotice} /></div></ActionDialog>}
   </article>;
 }
 
