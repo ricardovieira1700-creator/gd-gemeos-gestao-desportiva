@@ -1142,12 +1142,12 @@ html { scroll-behavior: smooth; }
 .training-exercise-card .checkbox-field input { width: auto; }
 .training-exercise-card > .training-session-grid > .training-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .training-exercise-card > .training-session-grid > .training-form-grid label { display: grid; gap: 6px; }
-.event-availability-panel { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 1px solid #dedede; background: #fafafa; }
+.event-availability-panel { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 1px solid #303030; border-radius: 8px; background: #151515; }
 .event-availability-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .event-availability-heading > div { display: grid; gap: 4px; }
-.event-availability-heading small { color: #666; }
+.event-availability-heading small { color: #aaa; }
 .event-availability-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
-.event-availability-list label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; background: #fff; border: 1px solid #e3e3e3; }
+.event-availability-list label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; background: #191919; border: 1px solid #333; }
 .event-availability-list label span { font-size: 13px; }
 .event-availability-list select { max-width: 165px; }
 .training-session-actions { flex-wrap: wrap; }
