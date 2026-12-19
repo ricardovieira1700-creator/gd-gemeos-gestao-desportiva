@@ -22,6 +22,9 @@ import EventAvailabilityEditor from "./EventAvailabilityEditor";
 import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
+import ClubCalendarReference from "./ClubCalendarReference";
+import ClubCalendarView from "./ClubCalendarView";
+import type { Fixture } from "./domain/club-calendar";
 import { staffRoleLabel } from "./domain/staff-access.js";
 import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
 
@@ -190,13 +193,14 @@ function cacheMatchData(matchId: string, events: MatchEventRecord[], squad: Squa
   });
 }
 
-type TabId = "home" | "plantel" | "agenda" | "treinos" | "jogos" | "evolucao" | "clube" | "staff";
+type TabId = "home" | "plantel" | "agenda" | "treinos" | "jogos" | "evolucao" | "clube" | "staff" | "calendario";
 type TrainingRequest = { sessionId?: string; startsAt?: string };
 
 const tabs: { id: TabId; label: string; icon: string }[] = [
   { id: "home", label: "Início", icon: "⌂" },
   { id: "plantel", label: "Plantel", icon: "♟" },
   { id: "agenda", label: "Agenda", icon: "▦" },
+  { id: "calendario", label: "Calendário", icon: "▤" },
   { id: "treinos", label: "Treinos", icon: "▣" },
   { id: "jogos", label: "Jogos", icon: "◉" },
   { id: "evolucao", label: "Evolução", icon: "↗" },
@@ -674,6 +678,7 @@ function ClubApp({
 }) {
   const [tab, setTab] = useState<TabId>("home");
   const [trainingRequest, setTrainingRequest] = useState<TrainingRequest | null>(null);
+  const [fixtureRequest, setFixtureRequest] = useState<Fixture | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [trainings, setTrainings] = useState<TrainingSession[]>([]);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
@@ -757,7 +762,7 @@ function ClubApp({
   const areas = profile.role === "admin" ? allStaffAreas : profile.areas ?? [];
   const areaForTab: Partial<Record<TabId, StaffArea>> = { plantel: "roster", treinos: "training", jogos: "matches", evolucao: "evolution" };
   const visibleTabs = profile.role === "admin" ? tabs : tabs.filter((item) =>
-    item.id !== "staff" && item.id !== "clube"
+    item.id !== "staff" && item.id !== "clube" && item.id !== "calendario"
       && (item.id !== "agenda" || areas.includes("training") || areas.includes("matches"))
       && (!areaForTab[item.id] || areas.includes(areaForTab[item.id]!)));
   useEffect(() => {
@@ -853,9 +858,15 @@ function ClubApp({
                   teamSeason={teamSeason}
                   trainings={trainings}
                   matches={matches}
+                  canSeeReference={areas.includes("training") && areas.includes("matches")}
                   onOpenTraining={(request) => { setTrainingRequest(request); setTab("treinos"); }}
                 />
               )}
+              {tab === "calendario" && profile.role === "admin" && <ClubCalendarView teams={teamSeasons} onPrepareMatch={(teamId, fixture) => {
+                onTeamSeasonChange(teamId);
+                setFixtureRequest(fixture);
+                setTab("jogos");
+              }} />}
               {tab === "treinos" && areas.includes("training") && (
                 <TrainingPlanningView
                   client={client}
@@ -870,6 +881,8 @@ function ClubApp({
               )}
               {tab === "jogos" && areas.includes("matches") && (
                 <GamesView
+                  fixtureRequest={fixtureRequest}
+                  onFixtureHandled={() => setFixtureRequest(null)}
                   client={client}
                   profile={profile}
                   session={session}
@@ -1647,9 +1660,10 @@ function RosterView({
   );
 }
 
-function AgendaView({ teamSeason, trainings, matches, onOpenTraining }: {
+function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canSeeReference }: {
   teamSeason: TeamSeason; trainings: TrainingSession[]; matches: MatchRecord[];
   onOpenTraining: (request: TrainingRequest) => void;
+  canSeeReference: boolean;
 }) {
   const [mode, setMode] = useState<"week" | "month">("week");
 
@@ -1666,6 +1680,7 @@ function AgendaView({ teamSeason, trainings, matches, onOpenTraining }: {
   return (
     <div className="page-stack">
       <PageTitle eyebrow={`Planeamento · ${teamName}`} title="Agenda" subtitle="Treinos completos e jogos da equipa" action={<button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button>} />
+      {canSeeReference && <ClubCalendarReference team={teamSeason} global={false} onPrepareTraining={startsAt => onOpenTraining({ startsAt })} />}
       <section className="panel agenda-panel">
         <div className="agenda-toolbar">
           <div><p className="eyebrow">{teamName} · {teamSeason.seasons?.name}</p><h2>Próximos compromissos</h2></div>
@@ -1696,6 +1711,8 @@ function AgendaView({ teamSeason, trainings, matches, onOpenTraining }: {
 }
 
 function GamesView({
+  fixtureRequest,
+  onFixtureHandled,
   client,
   profile,
   session,
@@ -1705,6 +1722,8 @@ function GamesView({
   onCreated,
   setNotice,
 }: {
+  fixtureRequest: Fixture | null;
+  onFixtureHandled: () => void;
   client: SupabaseClient<any>;
   profile: Profile;
   session: Session;
@@ -1718,6 +1737,7 @@ function GamesView({
   const [opponent, setOpponent] = useState("");
   const [competitionName, setCompetitionName] = useState("");
   const [kickoff, setKickoff] = useState("");
+  const [fixtureDate, setFixtureDate] = useState("");
   const [isHome, setIsHome] = useState(true);
   const [venue, setVenue] = useState("");
   const [meetingPoint, setMeetingPoint] = useState("");
@@ -1727,8 +1747,28 @@ function GamesView({
   const [busy, setBusy] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<MatchRecord | null>(null);
 
+  useEffect(() => {
+    if (!fixtureRequest) return;
+    setOpponent(fixtureRequest.opponent);
+    setIsHome(fixtureRequest.home);
+    setFixtureDate(fixtureRequest.date);
+    setKickoff("");
+    setShowForm(true);
+    onFixtureHandled();
+  }, [fixtureRequest, onFixtureHandled]);
+
   async function createMatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const kickoffValue = fixtureDate ? fixtureDate + "T" + kickoff : kickoff;
+    if (!kickoffValue || !Number.isFinite(new Date(kickoffValue).getTime())) {
+      setNotice("Indica uma data e hora válidas.");
+      return;
+    }
+    if (matches.some(match => match.opponent.trim().toLocaleLowerCase("pt-PT") === opponent.trim().toLocaleLowerCase("pt-PT")
+      && new Date(match.kickoff_at).toDateString() === new Date(kickoffValue).toDateString())) {
+      setNotice("Já existe um jogo com este adversário nesta data.");
+      return;
+    }
     setBusy(true);
     setNotice("");
     let competitionId: string | null = null;
@@ -1754,7 +1794,7 @@ function GamesView({
       competition_id: competitionId,
       opponent: opponent.trim(),
       is_home: isHome,
-      kickoff_at: new Date(kickoff).toISOString(),
+      kickoff_at: new Date(kickoffValue).toISOString(),
       venue: venue.trim() || null,
       meeting_point: meetingPoint.trim() || null,
       arrival_at: arrival ? new Date(arrival).toISOString() : null,
@@ -1772,6 +1812,7 @@ function GamesView({
     setCompetitionName("");
     setIsHome(true);
     setKickoff("");
+    setFixtureDate("");
     setVenue("");
     setMeetingPoint("");
     setArrival("");
@@ -1805,7 +1846,10 @@ function GamesView({
               <div className="form-grid">
                 <label>Adversário<input value={opponent} onChange={(event) => setOpponent(event.target.value)} required maxLength={120} /></label>
                 <label>Competição<input value={competitionName} onChange={(event) => setCompetitionName(event.target.value)} placeholder="Opcional" maxLength={120} /></label>
-                <label>Data e hora<input type="datetime-local" value={kickoff} onChange={(event) => setKickoff(event.target.value)} required /></label>
+                {fixtureDate ? <>
+                  <label>Data<input type="date" value={fixtureDate} onChange={(event) => setFixtureDate(event.target.value)} required /></label>
+                  <label>Hora por confirmar<input type="time" value={kickoff} onChange={(event) => setKickoff(event.target.value)} required /></label>
+                </> : <label>Data e hora<input type="datetime-local" value={kickoff} onChange={(event) => setKickoff(event.target.value)} required /></label>}
                 <label>Local da equipa<select value={isHome ? "home" : "away"} onChange={(event) => setIsHome(event.target.value === "home")}><option value="home">Casa</option><option value="away">Fora</option></select></label>
                 <label>Local<input value={venue} onChange={(event) => setVenue(event.target.value)} maxLength={120} /></label>
                 <label>Chegada da equipa<input type="datetime-local" value={arrival} onChange={(event) => setArrival(event.target.value)} /></label>
