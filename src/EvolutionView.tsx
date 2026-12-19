@@ -1,3 +1,4 @@
+import FormDisclosure from "./FormDisclosure";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -254,7 +255,7 @@ export default function EvolutionView({
           {section === "planeamento" && (
             <div className="page-stack">
               <div className="evolution-grid">
-                <form className="panel form-panel" onSubmit={(event) => void addObjective(event)}>
+                <FormDisclosure title="Objetivos da equipa"><form className="panel form-panel" onSubmit={(event) => void addObjective(event)}>
                   <div className="panel-heading"><div><p className="eyebrow">Época {teamSeason.seasons?.name}</p><h2>Objetivos da equipa</h2></div></div>
                   <div className="form-grid">
                     <label className="field-wide">Objetivo<input value={objectiveTitle} onChange={(event) => setObjectiveTitle(event.target.value)} required maxLength={120} placeholder="Ex.: melhorar a saída de bola" /></label>
@@ -264,9 +265,9 @@ export default function EvolutionView({
                     <label className="field-wide">Notas<textarea value={objectiveDescription} onChange={(event) => setObjectiveDescription(event.target.value)} rows={3} maxLength={1000} /></label>
                   </div>
                   <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar objetivo"}</button>
-                </form>
+                </form></FormDisclosure>
 
-                <form className="panel form-panel" onSubmit={(event) => void addCycle(event)}>
+                <FormDisclosure title="Planeamento de treino"><form className="panel form-panel" onSubmit={(event) => void addCycle(event)}>
                   <div className="panel-heading"><div><p className="eyebrow">Mesociclos e microciclos</p><h2>Planeamento de treino</h2></div></div>
                   <div className="form-grid">
                     <label>Tipo<select value={cycleType} onChange={(event) => { setCycleType(event.target.value as typeof cycleType); setCycleParent(""); }}><option value="mesocycle">Mesociclo</option><option value="microcycle">Microciclo</option></select></label>
@@ -279,7 +280,7 @@ export default function EvolutionView({
                   </div>
                   <button className="button button-primary" disabled={busy || (cycleType === "microcycle" && mesocycles.length === 0)}>{busy ? "A guardar…" : "Guardar ciclo"}</button>
                   {cycleType === "microcycle" && mesocycles.length === 0 && <p className="privacy-hint">Cria primeiro um mesociclo para poderes associar o microciclo.</p>}
-                </form>
+                </form></FormDisclosure>
               </div>
               <section className="panel form-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Acompanhamento</p><h2>Objetivos definidos</h2></div><span className="count-pill">{objectives.length}</span></div>
@@ -333,7 +334,7 @@ export default function EvolutionView({
           {section === "epocas" && (
             <div className="page-stack">
               {profile.role === "admin" && (
-                <form className="panel form-panel" onSubmit={(event) => void createSeason(event)}>
+                <FormDisclosure title="Criar época"><form className="panel form-panel" onSubmit={(event) => void createSeason(event)}>
                   <div className="panel-heading"><div><p className="eyebrow">Arquivo da equipa</p><h2>Criar época</h2></div></div>
                   <div className="form-grid">
                     <label className="field-wide">Nome da época<input value={newSeasonName} onChange={(event) => setNewSeasonName(event.target.value)} required maxLength={30} placeholder="Ex.: 2027/2028" /></label>
@@ -341,7 +342,7 @@ export default function EvolutionView({
                     <label>Data de fim<input type="date" value={newSeasonEnd} onChange={(event) => setNewSeasonEnd(event.target.value)} required /></label>
                   </div>
                   <button className="button button-primary" disabled={busy}>{busy ? "A criar…" : "Criar época"}</button>
-                </form>
+                </form></FormDisclosure>
               )}
               <section className="panel form-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Arquivo</p><h2>Épocas da equipa</h2></div><span className="count-pill">{teamSeasons.filter((item) => item.team_id === teamSeason.team_id).length}</span></div>
