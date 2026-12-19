@@ -1,3 +1,4 @@
+import FormDisclosure from "./FormDisclosure";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -73,6 +74,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   const [youthRegistrations, setYouthRegistrations] = useState<YouthRegistration[]>([]);
   const [youthRosterError, setYouthRosterError] = useState("");
   const [youthRosterLoading, setYouthRosterLoading] = useState(false);
+  const [loadedYouthSeason, setLoadedYouthSeason] = useState("");
 
   const [paymentDue, setPaymentDue] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -140,6 +142,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   useEffect(() => {
     let active = true;
     setYouthRegistrations([]);
+    setLoadedYouthSeason("");
     setYouthRosterError("");
     if (section !== "formacao" || !youthTeamIds.length) {
       setYouthRosterLoading(false);
@@ -152,12 +155,15 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
         .in("team_season_id", youthTeamIds).eq("active", true);
       if (!active) return;
       if (error) setYouthRosterError("Não foi possível carregar os plantéis da formação. Tenta novamente.");
-      else setYouthRegistrations((data ?? []) as unknown as YouthRegistration[]);
+      else {
+        setYouthRegistrations((data ?? []) as unknown as YouthRegistration[]);
+        setLoadedYouthSeason(selectedYouthSeason);
+      }
       setYouthRosterLoading(false);
     }
     void loadYouthRoster();
     return () => { active = false; };
-  }, [client, section, youthTeamIds, reloadCounter]);
+  }, [client, section, youthTeamIds, selectedYouthSeason, reloadCounter]);
   const youthMembers = useMemo(() => {
     const targets = new Map<string, YouthTarget>();
     for (const registration of youthRegistrations) {
@@ -382,7 +388,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     if (!/^\d{4}-\d{2}$/.test(youthFeeMonth)) { setMessage("Seleciona o mês da mensalidade."); return; }
     if (!Number.isFinite(amount) || amount <= 0 || !dueDateValue) { setMessage("Indica um valor e uma data limite válidos."); return; }
     if (!seasonId || seasonId !== selectedYouthSeason) { setMessage("Seleciona uma época válida."); return; }
-    if (youthRosterLoading || youthRosterError) { setMessage("Os plantéis da formação ainda não estão disponíveis."); return; }
+    if (youthRosterLoading || youthRosterError || loadedYouthSeason !== selectedYouthSeason) { setMessage("Os plantéis da formação ainda não estão disponíveis."); return; }
     if (!activeYouth.length) { setMessage("Não há atletas ativos nos plantéis da formação desta época."); return; }
     const newRows = activeYouth.filter((target) => !youthFeeRows.some((row) => row.athleteId === target.athleteId && row.memberDues.length));
     if (!newRows.length) { setMessage(`A mensalidade de ${formatMonth(youthFeeMonth)} já foi emitida para todos os atletas ativos da formação.`); return; }
@@ -465,7 +471,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
         <>
           {accessMode === "admin" && section === "equipas" && (
             <div className="page-stack">
-              <form className="panel form-panel" onSubmit={(event) => void addTeam(event)}>
+              <FormDisclosure title="Adicionar equipa ao clube"><form className="panel form-panel" onSubmit={(event) => void addTeam(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Nova equipa</p><h2>Adicionar equipa ao clube</h2></div></div>
                 <div className="form-grid">
                   <label className="field-wide">Nome da equipa<input value={teamName} onChange={(event) => setTeamName(event.target.value)} required maxLength={80} placeholder="Ex.: Sub-19" /></label>
@@ -475,7 +481,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <p className="privacy-hint">A equipa fica com o seu plantel, agenda, jogos e planeamento separados. Depois podes associar-lhe treinadores na área “Equipa técnica”.</p>
                 <button className="button button-primary" disabled={busy || seasonOptions.length === 0}>{busy ? "A criar…" : "Criar equipa"}</button>
                 {seasonOptions.length === 0 && <p className="privacy-hint">Cria primeiro uma época na área Evolução para poderes adicionar uma equipa.</p>}
-              </form>
+              </form></FormDisclosure>
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Equipas registadas</p><h2>Equipas e épocas</h2></div><span className="count-pill">{groupedTeams.length}</span></div>
                 {teamSeasons.length === 0 ? <EmptyState title="Ainda sem equipas" detail="As equipas associadas a uma época vão aparecer aqui." /> : (
@@ -486,7 +492,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
           )}
           {section === "socios" && (
             <div className="page-stack">
-              <form className="panel form-panel" onSubmit={(event) => void addMember(event)}>
+              <FormDisclosure title="Adicionar sócio"><form className="panel form-panel" onSubmit={(event) => void addMember(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Novo registo</p><h2>Adicionar sócio</h2></div></div>
                 <div className="form-grid">
                   <label className="field-wide">Nome completo<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required maxLength={120} /></label>
@@ -501,7 +507,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <p className="privacy-hint">Podes indicar o número que o sócio já tem. Se deixares em branco, é atribuído automaticamente o próximo número disponível. Só regista a autorização para WhatsApp se o sócio a tiver dado.</p>
                 <p className="privacy-hint">Guarda apenas contactos necessários para a gestão do clube. Não introduzas dados médicos ou de menores sem autorização adequada.</p>
                 <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar sócio"}</button>
-              </form>
+              </form></FormDisclosure>
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Diretório</p><h2>Sócios registados</h2></div><span className="count-pill">{members.length}</span></div>
                 {members.length === 0 ? <EmptyState title="Ainda sem sócios registados" detail="Adiciona os primeiros sócios e contactos do clube." /> : (
@@ -521,13 +527,13 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 
           {section === "quotas" && (
             <div className="page-stack">
-              <form className="panel form-panel" onSubmit={(event) => void addBulkDues(event)}>
+              <FormDisclosure title="Emitir quota para sócios ativos"><form className="panel form-panel" onSubmit={(event) => void addBulkDues(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Mensalidades</p><h2>Emitir quota para sócios ativos</h2></div><span className="count-pill">{members.filter((item) => item.active).length}</span></div>
                 <div className="form-grid"><label>Descrição<input name="description" defaultValue="Mensalidade" required maxLength={100} /></label><label>Época<select name="season_id" defaultValue=""><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label><label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" required /></label><label>Data limite<input name="due_date" type="date" required /></label></div>
                 <p className="privacy-hint">Emite uma quota por cada sócio ativo; duplicados com a mesma descrição, época e data são ignorados.</p>
                 <button className="button button-primary" disabled={busy || members.every((item) => !item.active)}>{busy ? "A emitir…" : "Emitir para todos os ativos"}</button>
-              </form>
-              <form className="panel form-panel" onSubmit={(event) => void addDue(event)}>
+              </form></FormDisclosure>
+              <FormDisclosure title="Registar quota"><form className="panel form-panel" onSubmit={(event) => void addDue(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Contas a receber</p><h2>Registar quota</h2></div></div>
                 <div className="form-grid">
                   <label className="field-wide">Sócio<select value={dueMember} onChange={(event) => setDueMember(event.target.value)} required><option value="">Seleciona um sócio</option>{members.map((member) => <option key={member.id} value={member.id}>{member.full_name}{!member.active ? " · Inativo" : ""}</option>)}</select></label>
@@ -538,7 +544,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                   <label className="field-wide">Link de pagamento online (opcional)<input type="url" value={duePaymentUrl} onChange={(event) => setDuePaymentUrl(event.target.value)} placeholder="Link criado no banco ou fornecedor de pagamentos" /></label>
                 </div>
                 <button className="button button-primary" disabled={busy || members.length === 0}>{busy ? "A guardar…" : "Registar quota"}</button>
-              </form>
+              </form></FormDisclosure>
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Estado das quotas</p><h2>Quotas emitidas</h2></div><span className="count-pill">{dues.length}</span></div>
                 {dues.length === 0 ? <EmptyState title="Ainda sem quotas" detail="Regista uma quota para começar a acompanhar valores pagos e em dívida." /> : (
@@ -569,7 +575,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <div className="panel-heading"><div><p className="eyebrow">Emitir mensalidades</p><h2>{formatMonth(youthFeeMonth)}</h2></div><span className="count-pill">{youthFeeRows.filter((row) => (!row.member || row.member.active) && !row.memberDues.length).length} por emitir</span></div>
                 <div className="form-grid"><input type="hidden" name="season_id" value={selectedYouthSeason} /><label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" inputMode="decimal" required /></label><label>Data limite<input name="due_date" type="date" required /></label></div>
                 <p className="privacy-hint">Emite uma mensalidade por atleta ativo. As mensalidades já emitidas para este mês não são duplicadas.</p>
-                <button className="button button-primary" disabled={busy || youthRosterLoading || Boolean(youthRosterError) || !youthFeeRows.some((row) => (!row.member || row.member.active) && !row.memberDues.length)}>{busy ? "A emitir…" : `Emitir mensalidades de ${formatMonth(youthFeeMonth)}`}</button>
+                <button className="button button-primary" disabled={busy || youthRosterLoading || Boolean(youthRosterError) || loadedYouthSeason !== selectedYouthSeason || !/^\d{4}-\d{2}$/.test(youthFeeMonth) || !youthFeeRows.some((row) => (!row.member || row.member.active) && !row.memberDues.length)}>{busy ? "A emitir…" : `Emitir mensalidades de ${formatMonth(youthFeeMonth)}`}</button>
               </form>
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Acompanhamento mensal</p><h2>Estado dos pagamentos · {formatMonth(youthFeeMonth)}</h2></div><span className="count-pill">{youthFeeRows.length}</span></div>
@@ -582,7 +588,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 
           {section === "pagamentos" && (
             <div className="page-stack">
-              <form className="panel form-panel" onSubmit={(event) => void recordPayment(event)}>
+              <FormDisclosure title="Registar pagamento"><form className="panel form-panel" onSubmit={(event) => void recordPayment(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Recebimentos</p><h2>Registar pagamento</h2></div></div>
                 <div className="form-grid">
                   <label className="field-wide">Quota<select value={paymentDue} onChange={(event) => { const id = event.target.value; setPaymentDue(id); const due = dues.find((item) => item.id === id); if (due) setPaymentAmount(Math.max(0, due.amount - (paymentsByDue.get(id) ?? 0)).toFixed(2)); }} required><option value="">Seleciona uma quota por pagar</option>{paymentDueOptions.map((due) => <option key={due.id} value={due.id}>{members.find((member) => member.id === due.member_id)?.full_name ?? "Sócio"} · {due.description} · em dívida {formatMoney(Math.max(0, due.amount - (paymentsByDue.get(due.id) ?? 0)))}</option>)}</select></label>
@@ -594,7 +600,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <p className="privacy-hint">Os pagamentos ficam registados para consulta. O valor não pode exceder o saldo da quota.</p>
                 <button className="button button-primary" disabled={busy || paymentDueOptions.length === 0}>{busy ? "A registar…" : "Registar pagamento"}</button>
                 {paymentDueOptions.length === 0 && <p className="privacy-hint">Não há quotas com saldo em dívida.</p>}
-              </form>
+              </form></FormDisclosure>
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Histórico financeiro</p><h2>Pagamentos registados</h2></div><span className="count-pill">{payments.length}</span></div>
                 {payments.length === 0 ? <EmptyState title="Ainda sem pagamentos" detail="Os pagamentos recebidos aparecem aqui com a respetiva quota e referência." /> : (
@@ -610,7 +616,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
 
           {section === "comunicacao" && (
             <div className="page-stack">
-              <form className="panel form-panel" onSubmit={(event) => void saveCommunication(event)}>
+              <FormDisclosure title="Novo rascunho"><form className="panel form-panel" onSubmit={(event) => void saveCommunication(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Comunicação segmentada</p><h2>Novo rascunho</h2></div><span className="count-pill">{targetMembers.length} destinatários</span></div>
                 <div className="form-grid">
                   <label className="field-wide">Assunto<input value={communicationTitle} onChange={(event) => setCommunicationTitle(event.target.value)} required maxLength={140} /></label>
@@ -620,7 +626,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 </div>
                 <p className="privacy-hint">O rascunho guarda o segmento e a mensagem. O envio por email, SMS ou WhatsApp ainda não está ligado.</p>
                 <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar rascunho"}</button>
-              </form>
+              </form></FormDisclosure>
               <section className="panel form-panel table-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Mensagens preparadas</p><h2>Rascunhos guardados</h2></div><span className="count-pill">{communications.length}</span></div>
                 {communications.length === 0 ? <EmptyState title="Ainda sem rascunhos" detail="As mensagens guardadas e os respetivos segmentos aparecem aqui." /> : (
