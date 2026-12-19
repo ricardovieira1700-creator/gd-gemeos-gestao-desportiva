@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isInternalStaffRole, staffRoleLabel } from "./domain/staff-access.js";
 import { staffAreas, type StaffArea } from "./domain/staff-areas";
+import ActionDialog from "./ActionDialog";
 
 type StaffRole = "admin" | "secretary" | "fiscal" | "coordinator" | "coach" | "health_staff" | "wellbeing_staff";
 type TeamOption = { id: string; label: string };
@@ -151,6 +152,7 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
       {error && <div className="form-error" role="alert">{error}</div>}
 
       {draft && (
+        <ActionDialog label={draft.id ? "Editar utilizador" : "Convidar utilizador"} onClose={() => setDraft(null)}>
         <form className="panel form-panel staff-user-form" onSubmit={(event) => void saveUser(event)}>
           <div className="panel-heading"><div><p className="eyebrow">{draft.id ? "Editar conta" : "Novo acesso"}</p><h2>{draft.id ? "Dados e permissões" : "Enviar convite"}</h2></div><button type="button" className="text-button" onClick={() => setDraft(null)}>Cancelar</button></div>
           <div className="form-grid">
@@ -171,6 +173,7 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
           <p className="privacy-hint">Depois de guardar, usa o separador Acessos por área para configurar as áreas de treinadores e coordenadores.</p>
           <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : draft.id ? "Guardar alterações" : "Enviar convite"}</button>
         </form>
+        </ActionDialog>
       )}
 
       <section className="panel form-panel user-list-panel">
