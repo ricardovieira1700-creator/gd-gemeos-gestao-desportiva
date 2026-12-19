@@ -21,6 +21,7 @@ import TrainingPlanningView from "./TrainingPlanningView";
 import EventAvailabilityEditor from "./EventAvailabilityEditor";
 import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
+import DirectionDashboard from "./DirectionDashboard";
 import { staffRoleLabel } from "./domain/staff-access.js";
 import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
 
@@ -803,7 +804,7 @@ function ClubApp({
         <header className="topbar">
           <div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div>
           <div className="topbar-context">
-            {teamSeasons.length > 1 ? (
+            {profile.role === "admin" && tab === "home" ? <span>Visão global do clube</span> : teamSeasons.length > 1 ? (
               <select value={teamSeason.id} onChange={(event) => onTeamSeasonChange(event.target.value)} aria-label="Escolher equipa e época">
                 {teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}
               </select>
@@ -820,7 +821,13 @@ function ClubApp({
             <div className="center-inline"><span className="loader" />A carregar os dados…</div>
           ) : (
             <>
-              {tab === "home" && (
+              {tab === "home" && profile.role === "admin" && (
+                <DirectionDashboard client={client} clubId={profile.club_id} teams={teamSeasons} onNavigate={(destination, teamId) => {
+                  if (teamId && teamId !== teamSeason.id) onTeamSeasonChange(teamId);
+                  setTab(destination);
+                }} />
+              )}
+              {tab === "home" && profile.role !== "admin" && (
                 <HomeView
                   profile={profile}
                   teamName={teamSeason.teams?.name ?? "Equipa"}
