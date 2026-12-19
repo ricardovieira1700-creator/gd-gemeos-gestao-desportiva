@@ -25,6 +25,7 @@ import DirectionDashboard from "./DirectionDashboard";
 import ClubCalendarReference from "./ClubCalendarReference";
 import ClubCalendarView from "./ClubCalendarView";
 import ActionDialog from "./ActionDialog";
+import SelectMenu from "./SelectMenu";
 import type { Fixture } from "./domain/club-calendar";
 import { staffRoleLabel } from "./domain/staff-access.js";
 import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
@@ -811,9 +812,8 @@ function ClubApp({
           <div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div>
           <div className="topbar-context">
             {profile.role === "admin" && tab === "home" ? <span>Visão global do clube</span> : teamSeasons.length > 1 ? (
-              <select value={teamSeason.id} onChange={(event) => onTeamSeasonChange(event.target.value)} aria-label="Escolher equipa e época">
-                {teamSeasons.map((item) => <option key={item.id} value={item.id}>{item.teams?.name} · {item.seasons?.name}</option>)}
-              </select>
+              <SelectMenu label="Escolher equipa e época" value={teamSeason.id} onChange={onTeamSeasonChange}
+                options={teamSeasons.map(item => ({ value: item.id, label: `${item.teams?.name ?? "Equipa"} · ${item.seasons?.name ?? "Época"}` }))} />
             ) : (
               <span>{teamSeason.teams?.name ?? "Equipa"} <i>·</i> {teamSeason.seasons?.name ?? "Época"}</span>
             )}
