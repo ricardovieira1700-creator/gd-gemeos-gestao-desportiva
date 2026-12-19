@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ActionDialog from "./ActionDialog";
 import type { FormEvent, ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -627,13 +628,13 @@ export default function WhatsAppAutomationView({
 
           {page === "templates" && <section className="wa-page-content">
             <SectionHeader eyebrow="Modelos Meta" title="Modelos de mensagens" detail="Edita modelos locais, submete-os para análise e sincroniza o estado de aprovação." action={<div className="wa-heading-actions"><button type="button" className="button button-secondary" disabled={busy || !settings?.connected} onClick={() => void syncTemplates()}>Sincronizar Meta</button><button type="button" className="button button-primary" onClick={() => startTemplateEdit()}>Novo modelo</button></div>} />
-            {templateEditorOpen ? <form className="panel form-panel" onSubmit={(event) => void saveTemplate(event)}>
+            {templateEditorOpen ? <ActionDialog label="Editor de modelo" onClose={closeTemplateEditor}><form className="panel form-panel" onSubmit={(event) => void saveTemplate(event)}>
               <div className="panel-heading"><div><p className="eyebrow">Editor local</p><h3>{editingTemplateId ? "Editar modelo" : "Criar modelo"}</h3></div><button type="button" className="button button-secondary" onClick={closeTemplateEditor}>Fechar editor</button></div>
               <div className="form-grid"><label>Nome interno<input value={templateName} onChange={(event) => setTemplateName(event.target.value)} required maxLength={100} /></label><label>Categoria<select value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value as TemplateCategory)}>{Object.entries(categoryLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label>Idioma<select value={templateLanguage} onChange={(event) => setTemplateLanguage(event.target.value)}><option value="pt_PT">Português (Portugal)</option><option value="en_US">English (US)</option><option value="pt_BR">Português (Brasil)</option></select></label><label className="field-wide">Texto do modelo<textarea value={templateBody} onChange={(event) => setTemplateBody(event.target.value)} required rows={7} maxLength={1024} /></label></div>
               <div className="wa-variable-chips"><span>Variáveis permitidas:</span>{["nome", "primeiro_nome", "numero_socio", "valor_divida", "ano_quota", "data_pagamento", "data_vencimento"].map((key) => <button key={key} type="button" onClick={() => setTemplateBody((current) => `${current}${current && !current.endsWith(" ") ? " " : ""}{{${key}}}`)}>{`{{${key}}}`}</button>)}</div>
               <p className="privacy-hint">A Meta recebe variáveis posicionais ({"{{1}}"}, {"{{2}}"}). O utilizador continua a trabalhar com nomes como {"{{primeiro_nome}}"}. A categoria pode ser alterada pela Meta durante a análise.</p>
               <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar modelo local"}</button>
-            </form> : null}
+            </form></ActionDialog> : null}
             <div className="wa-template-grid">{templates.map((template) => {
               let variables = [] as string[];
               try { variables = parseWhatsAppVariables(template.body); } catch { /* malformed existing templates are shown for correction */ }
