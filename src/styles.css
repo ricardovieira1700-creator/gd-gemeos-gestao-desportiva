@@ -1656,3 +1656,63 @@ button.direction-row:hover { color: white; background: rgba(255,255,255,.04); }
   .direction-dashboard > .panel, .direction-dashboard .home-columns > .panel { padding: 14px; }
   .direction-finance { grid-template-columns: 1fr; }
 }
+
+/* Consistent selection controls across the application. */
+select:not([multiple]):not([size]) {
+  appearance: none; -webkit-appearance: none;
+  min-height: 42px; padding: 10px 38px 10px 13px;
+  border: 1px solid #414141; border-radius: 9px;
+  color: #f0f0f0; background-color: #1b1b1b;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23bdbdbd' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+  cursor: pointer; transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
+}
+select:not([multiple]):not([size]):hover:not(:disabled) { border-color: #777; background-color: #242424; }
+select:not([multiple]):not([size]):focus-visible {
+  outline: 2px solid #e1e1e1; outline-offset: 2px; border-color: #999;
+  box-shadow: 0 0 0 4px rgba(255,255,255,.08);
+}
+select option { color: #eee; background: #1b1b1b; }
+.topbar-context select { font-weight: 650; }
+.calendar-team-select { gap: 8px; color: #aaa; font-size: 12px; font-weight: 650; }
+.calendar-reference > label { display: grid; gap: 8px; max-width: 240px; color: #aaa; font-size: 12px; font-weight: 650; }
+@media (max-width: 600px) {
+  .topbar-context select { max-width: min(45vw, 220px); min-height: 38px; padding: 8px 29px 8px 10px; background-position: right 8px center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  select:not([multiple]):not([size]) { transition: none; }
+}
+.select-menu { position: relative; min-width: 0; width: 100%; }
+.select-menu-trigger {
+  display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between;
+  gap: 14px; padding: 10px 13px; border: 1px solid #444; border-radius: 9px;
+  color: #eee; background: #1b1b1b; text-align: left; font-size: 13px; font-weight: 650;
+  transition: background .16s ease, border-color .16s ease;
+}
+.select-menu-trigger:hover, .select-menu-trigger[aria-expanded="true"] { border-color: #777; background: #242424; }
+.select-menu-trigger:focus-visible { outline: 2px solid #ddd; outline-offset: 2px; }
+.select-menu-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-menu-trigger svg { flex: 0 0 auto; color: #bbb; transition: transform .16s ease; }
+.select-menu-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.select-menu-list {
+  position: absolute; z-index: 45; top: calc(100% + 6px); left: 0; right: 0;
+  max-height: min(320px, 46vh); overflow-y: auto; overscroll-behavior: contain;
+  padding: 5px; border: 1px solid #454545; border-radius: 10px; background: #202020;
+  box-shadow: 0 14px 36px rgba(0,0,0,.55); animation: dialog-enter .14s ease-out;
+}
+.select-menu-option { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 11px; border-radius: 6px; color: #ddd; font-size: 13px; cursor: pointer; }
+.select-menu-option.active { background: #363636; color: #fff; }
+.select-menu-option[aria-selected="true"] { font-weight: 700; }
+.calendar-filter { display: grid; gap: 7px; max-width: 240px; color: #aaa; font-size: 12px; font-weight: 650; }
+.topbar-context .select-menu { min-width: 220px; max-width: 300px; }
+.topbar-context .select-menu-trigger { min-height: 38px; font-size: 12px; }
+.calendar-team-select .select-menu { color: #eee; }
+@media (max-width: 600px) {
+  .topbar-context .select-menu { min-width: 0; width: min(43vw, 220px); }
+  .topbar-context .select-menu-list { left: auto; width: min(300px, 88vw); }
+  .select-menu-trigger { min-height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .select-menu-list { animation: none; }
+  .select-menu-trigger, .select-menu-trigger svg { transition: none; }
+}
