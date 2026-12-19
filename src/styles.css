@@ -1598,6 +1598,59 @@ button.direction-row:hover { color: white; background: rgba(255,255,255,.04); }
 .calendar-table-wrap table { min-width: 600px; }
 .calendar-reference-list { display: grid; }
 .calendar-team-select { display: grid; gap: 6px; max-width: 400px; }
+
+/* Shared presentation for actions that open a form. */
+.action-dialog {
+  position: fixed; inset: 0; width: min(760px, calc(100vw - 48px));
+  max-width: none; max-height: min(90vh, 960px); max-height: min(90dvh, 960px);
+  margin: auto; padding: 0; border: 1px solid #414141; border-radius: 16px;
+  background: #141414; color: #eee; overflow: auto; overscroll-behavior: contain;
+  box-shadow: 0 24px 80px rgba(0,0,0,.65);
+}
+.action-dialog::backdrop { background: rgba(0,0,0,.72); backdrop-filter: blur(4px); }
+.action-dialog[open] { animation: dialog-enter .2s ease-out; }
+.action-dialog-surface { position: relative; }
+.action-dialog-close {
+  position: absolute; z-index: 2; top: 16px; right: 16px; display: grid; place-items: center;
+  width: 34px; height: 34px; border: 1px solid #444; border-radius: 50%;
+  background: #222; color: #eee; font-size: 22px; line-height: 1;
+}
+.action-dialog-close:hover { background: #383838; }
+.action-dialog .panel, .action-dialog .training-exercise-modal {
+  width: 100%; max-height: none; margin: 0; border: 0; border-radius: 0;
+  background: #141414; box-shadow: none; padding: 24px;
+}
+.action-dialog .panel-heading, .action-dialog .training-exercise-modal-heading { padding-right: 38px; }
+.action-dialog .training-exercise-modal { overflow: visible; }
+@keyframes dialog-enter { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) {
+  .action-dialog { width: 100%; max-height: 92dvh; margin: auto auto 0; border-radius: 16px 16px 0 0; border-bottom: 0; }
+  .action-dialog .panel, .action-dialog .training-exercise-modal { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .action-dialog[open] { animation: none; } }
+.form-disclosure { min-width: 0; border: 1px solid #353535; border-radius: 12px; background: #141414; }
+.form-disclosure > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 54px; padding: 12px 18px; color: #eee; cursor: pointer;
+  font-size: 13px; font-weight: 700; list-style: none;
+}
+.form-disclosure > summary::-webkit-details-marker { display: none; }
+.form-disclosure > summary:hover { background: #202020; border-radius: 12px; }
+.disclosure-indicator { display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid #444; border-radius: 50%; color: #ccc; }
+.disclosure-indicator::after { content: "+"; font-size: 18px; line-height: 1; }
+.form-disclosure[open] > summary { border-bottom: 1px solid #353535; }
+.form-disclosure[open] .disclosure-indicator::after { content: "−"; }
+.form-disclosure > .panel { border: 0; box-shadow: none; background: transparent; }
+.disclosure-trigger { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 12px 18px; border: 0; border-radius: 12px; background: transparent; color: #eee; font-size: 13px; font-weight: 700; text-align: left; }
+.disclosure-trigger:hover { background: #222; }
+.disclosure-trigger .disclosure-indicator { font-size: 15px; }
+.disclosure-trigger .disclosure-indicator::after { content: none; }
+.action-dialog .form-panel form { min-width: 0; }
+.action-dialog .training-attendance-panel { margin: 0; border: 0; padding: 24px; }
+.action-dialog .training-attendance-heading { padding-right: 36px; }
+@media (max-width: 600px) {
+  .form-disclosure > summary { padding: 10px 14px; }
+}
 @media (max-width: 520px) {
   .direction-dashboard .welcome-row { align-items: flex-start; flex-direction: column; gap: 12px; }
   .direction-dashboard > .panel, .direction-dashboard .home-columns > .panel { padding: 14px; }
