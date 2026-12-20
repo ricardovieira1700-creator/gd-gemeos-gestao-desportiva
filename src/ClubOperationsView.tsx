@@ -4,8 +4,10 @@ import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
 
-type Section = "overview" | "expenses" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
-type Expense = { id: string; description: string; category: string; amount: number; incurred_on: string; due_date: string | null; paid_at: string | null; payment_method: string | null; team_season_id: string | null };
+type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
+type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
+type Revenue = { id: string; description: string; category: string; amount: number; expected_on: string; received_on: string | null; payment_method: string | null };
+type Expense = { id: string; description: string; category: string; amount: number; incurred_on: string; due_date: string | null; paid_at: string | null; payment_method: string | null; team_season_id: string | null; supplier_id: string | null };
 type Inventory = { id: string; name: string; category: string; quantity: number; unit: string; condition: string; storage_location: string | null; team_season_id: string | null };
 type InventoryMovement = { id: string; inventory_item_id: string; quantity_change: number; reason: string; created_at: string };
 type Facility = { id: string; name: string; facility_type: string; address: string | null; active: boolean };
@@ -24,12 +26,14 @@ type Due = { id: string; member_id: string; description: string; amount: number;
 type Payment = { membership_due_id: string; amount: number };
 
 const sections: { id: Section; label: string }[] = [
-  { id: "overview", label: "Direção" }, { id: "expenses", label: "Despesas" }, { id: "inventory", label: "Material" },
+  { id: "overview", label: "Direção" }, { id: "revenues", label: "Receitas" }, { id: "expenses", label: "Despesas" }, { id: "suppliers", label: "Fornecedores" }, { id: "inventory", label: "Material" },
   { id: "facilities", label: "Instalações" }, { id: "sponsors", label: "Patrocinadores" }, { id: "archive", label: "Arquivo" },
   { id: "certification", label: "Certificação" }, { id: "competitions", label: "Competições" }, { id: "alerts", label: "Alertas" },
 ];
 const documentCategories = [{ value: "minutes", label: "Atas" }, { value: "contract", label: "Contratos" }, { value: "protocol", label: "Protocolos" }, { value: "certification", label: "Certificação" }, { value: "finance", label: "Financeiro" }, { value: "policy", label: "Regulamentos" }, { value: "other", label: "Outro" }];
 const expenseCategories = [{ value: "equipment", label: "Equipamento" }, { value: "facilities", label: "Instalações" }, { value: "travel", label: "Deslocações" }, { value: "registration", label: "Inscrições" }, { value: "medical", label: "Saúde" }, { value: "staff", label: "Equipa técnica" }, { value: "services", label: "Serviços" }, { value: "other", label: "Outro" }];
+const revenueCategories = [{ value: "sponsorship", label: "Patrocínio" }, { value: "donation", label: "Donativo" }, { value: "subsidy", label: "Subsídio" }, { value: "event", label: "Evento" }, { value: "sales", label: "Vendas" }, { value: "other", label: "Outro" }];
+const paymentMethods = [{ value: "transfer", label: "Transferência" }, { value: "cash", label: "Dinheiro" }, { value: "mbway", label: "MB WAY" }, { value: "card", label: "Cartão" }, { value: "other", label: "Outro" }];
 
 export default function ClubOperationsView({ client, clubId, profileId, teamSeasons }: {
   client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
@@ -40,6 +44,9 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [revenues, setRevenues] = useState<Revenue[]>([]);
   const [inventory, setInventory] = useState<Inventory[]>([]);
   const [inventoryMovements, setInventoryMovements] = useState<InventoryMovement[]>([]);
   const [facilities, setFacilities] = useState<Facility[]>([]);
@@ -64,8 +71,15 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
     async function load() {
       setLoading(true); setMessage("");
       const empty = { data: [], error: null };
+      const [supplierR, revenueR] = await Promise.all([
+        client.from("club_suppliers").select("id,name,tax_number,contact_name,email,phone,notes,active").eq("club_id", clubId).order("name"),
+        client.from("club_revenues").select("id,description,category,amount,expected_on,received_on,payment_method").eq("club_id", clubId).order("expected_on", { ascending: false }),
+      ]);
+      if (!active) return;
+      setSuppliers((supplierR.data ?? []) as Supplier[]);
+      setRevenues(((revenueR.data ?? []) as Revenue[]).map(item => ({ ...item, amount: Number(item.amount) })));
       const [expenseR, inventoryR, movementsR, facilitiesR, bookingsR, maintenanceR, sponsorsR, docsR, criteriaR, sourcesR, standingsR, duesR, paymentsR, registrationsR, athleteDocsR, matchesR, dismissalsR] = await Promise.all([
-        client.from("club_expenses").select("id, description, category, amount, incurred_on, due_date, paid_at, payment_method, team_season_id").eq("club_id", clubId).order("incurred_on", { ascending: false }),
+        client.from("club_expenses").select("id, description, category, amount, incurred_on, due_date, paid_at, payment_method, team_season_id, supplier_id").eq("club_id", clubId).order("incurred_on", { ascending: false }),
         client.from("club_inventory_items").select("id, name, category, quantity, unit, condition, storage_location, team_season_id").eq("club_id", clubId).order("name"),
         client.from("club_inventory_movements").select("id, inventory_item_id, quantity_change, reason, created_at").order("created_at", { ascending: false }).limit(80),
         client.from("club_facilities").select("id, name, facility_type, address, active").eq("club_id", clubId).order("name"),
@@ -84,7 +98,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         client.from("club_alert_dismissals").select("alert_key").eq("club_id", clubId),
       ]);
       if (!active) return;
-      const results = [expenseR, inventoryR, movementsR, facilitiesR, bookingsR, maintenanceR, sponsorsR, docsR, criteriaR, sourcesR, standingsR, duesR, paymentsR, registrationsR, athleteDocsR, matchesR, dismissalsR];
+      const results = [supplierR, revenueR, expenseR, inventoryR, movementsR, facilitiesR, bookingsR, maintenanceR, sponsorsR, docsR, criteriaR, sourcesR, standingsR, duesR, paymentsR, registrationsR, athleteDocsR, matchesR, dismissalsR];
       if (results.some((result) => result.error)) setMessage("Algumas áreas não carregaram. Atualiza e tenta novamente.");
       setExpenses(((expenseR.data ?? []) as Expense[]).map((item) => ({ ...item, amount: Number(item.amount) })));
       setInventory((inventoryR.data ?? []) as Inventory[]);
@@ -114,7 +128,8 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
     payments.forEach((row) => map.set(row.membership_due_id, (map.get(row.membership_due_id) ?? 0) + row.amount));
     return map;
   }, [payments]);
-  const totalReceived = payments.reduce((sum, item) => sum + item.amount, 0);
+  const extraReceived = revenues.filter(item => item.received_on).reduce((sum, item) => sum + item.amount, 0);
+  const totalReceived = payments.reduce((sum, item) => sum + item.amount, 0) + extraReceived;
   const totalPending = dueRows.reduce((sum, item) => sum + Math.max(0, item.amount - (paymentsByDue.get(item.id) ?? 0)), 0);
   const totalExpenses = expenses.reduce((sum, item) => sum + item.amount, 0);
   const activeSponsorValue = sponsors.filter((item) => item.status === "active").reduce((sum, item) => sum + (item.amount ?? 0), 0);
@@ -144,8 +159,33 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
 
   async function addExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; const f = new FormData(form);
-    const ok = await saveRow("club_expenses", { club_id: clubId, team_season_id: str(f, "team") || null, description: str(f, "description").trim(), category: str(f, "category"), amount: Number(f.get("amount")), incurred_on: str(f, "date"), due_date: str(f, "due") || null, paid_at: str(f, "paid") || null, payment_method: str(f, "paid") ? str(f, "method") || "other" : null, reference: str(f, "reference") || null, created_by: profileId }, "Despesa registada.");
+    const ok = await saveRow("club_expenses", { club_id: clubId, supplier_id: str(f, "supplier") || null, team_season_id: str(f, "team") || null, description: str(f, "description").trim(), category: str(f, "category"), amount: Number(f.get("amount")), incurred_on: str(f, "date"), due_date: str(f, "due") || null, paid_at: str(f, "paid") || null, payment_method: str(f, "paid") ? str(f, "method") || "other" : null, reference: str(f, "reference") || null, created_by: profileId }, "Despesa registada.");
     if (ok) form.reset();
+  }
+  async function addRevenue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = event.currentTarget; const f = new FormData(form);
+    const received = str(f, "received");
+    const ok = await saveRow("club_revenues", { club_id: clubId, description: str(f, "description").trim(), category: str(f, "category"), amount: Number(f.get("amount")), expected_on: str(f, "expected"), received_on: received || null, payment_method: received ? str(f, "method") : null, reference: str(f, "reference").trim() || null, created_by: profileId }, "Receita registada.");
+    if (ok) form.reset();
+  }
+  async function addSupplier(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = event.currentTarget; const f = new FormData(form);
+    const values = { name: str(f, "name").trim(), tax_number: str(f, "tax").trim() || null, contact_name: str(f, "contact").trim() || null, email: str(f, "email").trim() || null, phone: str(f, "phone").trim() || null, notes: str(f, "notes").trim() || null };
+    if (editingSupplier) {
+      const { error } = await client.from("club_suppliers").update(values).eq("id", editingSupplier.id).eq("club_id", clubId);
+      if (error) { setMessage(error.message); return; }
+      setEditingSupplier(null); setMessage("Fornecedor atualizado."); setReload(value => value + 1); form.reset(); return;
+    }
+    const ok = await saveRow("club_suppliers", { ...values, club_id: clubId, created_by: profileId }, "Fornecedor registado.");
+    if (ok) form.reset();
+  }
+  async function updateRevenue(id: string, method: string) {
+    const { error } = await client.from("club_revenues").update({ received_on: method === "pending" ? null : today(), payment_method: method === "pending" ? null : method }).eq("id", id).eq("club_id", clubId);
+    if (error) setMessage(error.message); else { setMessage("Estado da receita atualizado."); setReload(value => value + 1); }
+  }
+  async function toggleSupplier(item: Supplier) {
+    const { error } = await client.from("club_suppliers").update({ active: !item.active }).eq("id", item.id).eq("club_id", clubId);
+    if (error) setMessage(error.message); else { setMessage("Estado do fornecedor atualizado."); setReload(value => value + 1); }
   }
   async function addInventory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; const f = new FormData(form);
@@ -266,6 +306,53 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         <div className="ops-disclaimer">O painel reúne dados introduzidos pela direção. A área de encarregados e os acessos de atletas permanecem desativados.</div>
       </>}
 
+      {section === "revenues" && <>
+        <FormDisclosure title="Registar receita"><form className="panel form-panel" onSubmit={event => void addRevenue(event)}>
+          <div className="panel-heading"><div><p className="eyebrow">Tesouraria</p><h2>Registar receita</h2></div></div>
+          <div className="form-grid">
+            <label className="field-wide">Descrição<input name="description" required maxLength={200} placeholder="Ex.: subsídio municipal" /></label>
+            <label>Categoria<select name="category">{revenueCategories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+            <label>Valor (€)<input name="amount" type="number" min="0.01" max="99999999.99" step="0.01" required /></label>
+            <label>Data prevista<input name="expected" type="date" defaultValue={today()} required /></label>
+            <label>Recebido em<input name="received" type="date" /></label>
+            <label>Método de recebimento<select name="method" defaultValue="other">{paymentMethods.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+            <label>Referência<input name="reference" maxLength={180} /></label>
+          </div><button className="button button-primary" disabled={busy}>Guardar receita</button>
+        </form></FormDisclosure>
+        <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Receitas adicionais</p><h2>Histórico de receitas</h2></div></div>
+          <p className="privacy-hint">As quotas e mensalidades são registadas na respetiva área. Aqui podes registar patrocínios, subsídios, donativos e outras receitas.</p>
+          <div className="ops-summary-grid"><SummaryCard label="Recebido" value={money(extraReceived)} detail="Receitas adicionais" /><SummaryCard label="Por receber" value={money(revenues.filter(item => !item.received_on).reduce((sum, item) => sum + item.amount, 0))} detail="Receitas previstas" /></div>
+          {revenues.length ? <div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>Descrição</th><th>Categoria</th><th>Data prevista</th><th>Valor</th><th>Recebimento</th><th></th></tr></thead><tbody>{revenues.map(item => <tr key={item.id}><td>{item.description}</td><td>{revenueCategories.find(c => c.value === item.category)?.label}</td><td>{formatDate(item.expected_on)}</td><td>{money(item.amount)}</td><td><select aria-label={`Recebimento de ${item.description}`} value={item.received_on ? item.payment_method ?? "other" : "pending"} onChange={event => void updateRevenue(item.id, event.target.value)}><option value="pending">Pendente</option>{paymentMethods.map(method => <option key={method.value} value={method.value}>{method.label}</option>)}</select></td><td><button className="text-button danger-text" onClick={() => void deleteRow("club_revenues", item.id, `Apagar a receita “${item.description}”?`, "Receita removida.")}>Apagar</button></td></tr>)}</tbody></table></div> : <EmptyState title="Sem receitas adicionais" detail="Regista uma receita para acompanhar os recebimentos." />}
+        </section>
+      </>}
+
+      {section === "suppliers" && <>
+        {editingSupplier && <form key={editingSupplier.id} className="panel form-panel" onSubmit={event => void addSupplier(event)}>
+          <div className="panel-heading"><h2>Editar fornecedor</h2><button type="button" className="text-button" onClick={() => setEditingSupplier(null)}>Cancelar</button></div>
+          <div className="form-grid"><label className="field-wide">Nome ou empresa<input name="name" required maxLength={160} defaultValue={editingSupplier.name} /></label>
+            <label>NIF<input name="tax" inputMode="numeric" pattern="[0-9]{9}" maxLength={9} defaultValue={editingSupplier.tax_number ?? ""} /></label>
+            <label>Contacto<input name="contact" maxLength={120} defaultValue={editingSupplier.contact_name ?? ""} /></label>
+            <label>Email<input name="email" type="email" maxLength={254} defaultValue={editingSupplier.email ?? ""} /></label>
+            <label>Telefone<input name="phone" type="tel" maxLength={40} defaultValue={editingSupplier.phone ?? ""} /></label>
+            <label className="field-wide">Notas<textarea name="notes" maxLength={1000} rows={2} defaultValue={editingSupplier.notes ?? ""} /></label>
+          </div><button className="button button-primary">Guardar alterações</button>
+        </form>}
+        <FormDisclosure title="Adicionar fornecedor"><form className="panel form-panel" onSubmit={event => void addSupplier(event)}>
+          <div className="panel-heading"><div><p className="eyebrow">Tesouraria</p><h2>Novo fornecedor</h2></div></div>
+          <div className="form-grid">
+            <label className="field-wide">Nome ou empresa<input name="name" required maxLength={160} /></label>
+            <label>NIF<input name="tax" inputMode="numeric" pattern="[0-9]{9}" maxLength={9} /></label>
+            <label>Contacto<input name="contact" maxLength={120} /></label>
+            <label>Email<input name="email" type="email" maxLength={254} /></label>
+            <label>Telefone<input name="phone" type="tel" maxLength={40} /></label>
+            <label className="field-wide">Notas<textarea name="notes" maxLength={1000} rows={2} /></label>
+          </div><button className="button button-primary" disabled={busy}>Guardar fornecedor</button>
+        </form></FormDisclosure>
+        <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Diretório</p><h2>Fornecedores</h2></div><span className="count-pill">{suppliers.length}</span></div>
+          {suppliers.length ? <div className="ops-list">{suppliers.map(item => <article className="ops-list-card" key={item.id}><div className="ops-list-main"><strong>{item.name}</strong><small>{[item.tax_number && `NIF ${item.tax_number}`, item.contact_name, item.email, item.phone].filter(Boolean).join(" · ") || "Sem contactos"}</small><small>{item.active ? "Ativo" : "Inativo"}</small></div><button className="button button-secondary button-small" onClick={() => setEditingSupplier(item)}>Editar</button><button className="button button-secondary button-small" onClick={() => void toggleSupplier(item)}>{item.active ? "Desativar" : "Reativar"}</button></article>)}</div> : <EmptyState title="Sem fornecedores" detail="Adiciona fornecedores para os associar às despesas." />}
+        </section>
+      </>}
+
       {section === "expenses" && <>
         <FormDisclosure title="Registar despesa"><section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Tesouraria</p><h2>Registar despesa</h2></div></div>
           <form onSubmit={(event) => void addExpense(event)}><div className="form-grid">
@@ -274,6 +361,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
             <label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" required /></label>
             <label>Data<input name="date" type="date" defaultValue={today()} required /></label>
             <label>Equipa<select name="team" defaultValue=""><option value="">Todo o clube</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{teamTitle(item)}</option>)}</select></label>
+            <label>Fornecedor<select name="supplier" defaultValue=""><option value="">Sem fornecedor</option>{suppliers.filter(item => item.active).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
             <label>Vencimento<input name="due" type="date" /></label>
             <label>Pago em<input name="paid" type="date" /></label>
             <label>Método de pagamento<select name="method" defaultValue="other"><option value="transfer">Transferência</option><option value="cash">Dinheiro</option><option value="mbway">MB WAY</option><option value="card">Cartão</option><option value="other">Outro</option></select></label>
