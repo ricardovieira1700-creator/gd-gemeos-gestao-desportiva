@@ -35,11 +35,63 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [canva, setCanva] = useState<{ configured: boolean; connected: boolean } | null>(null);
+  const [designLink, setDesignLink] = useState("https://www.canva.com/design/DAHZGRIJsKE/");
+  const [canvaPage, setCanvaPage] = useState("4");
+  const [canvaName, setCanvaName] = useState("Golo");
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = games.find(item => item.id === gameId);
   const teamName = teams.find(item => item.id === teamId)?.teams?.name ?? "GD Gémeos";
   const size = formats.find(item => item.value === format)!;
   const title = headline.trim() || types.find(item => item.value === kind)!.title;
+
+  async function canvaCall(body: Record<string, unknown>) {
+    const { data, error } = await client.functions.invoke("canva-integration", { body });
+    if (error) {
+      const response = "context" in error ? error.context : null;
+      const detail = response instanceof Response ? await response.clone().json().catch(() => null) : null;
+      throw new Error(detail?.error ?? "Não foi possível contactar o Canva.");
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+  useEffect(() => {
+    let active = true;
+    void canvaCall({ action: "status" }).then(data => { if (active) setCanva(data); }).catch(() => { if (active) setCanva(null); });
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("canva");
+    if (result) {
+      setNotice(result === "connected" ? "Canva ligado." : "Não foi possível concluir a ligação ao Canva.");
+      url.searchParams.delete("canva"); window.history.replaceState(null, "", url.pathname + url.search);
+    }
+    return () => { active = false; };
+  }, [client]);
+  async function connectCanva() {
+    setBusy(true); setNotice("");
+    try {
+      const data = await canvaCall({ action: "connect" });
+      if (!data?.url) throw new Error("Ligação indisponível.");
+      window.location.assign(data.url);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Falha na ligação."); setBusy(false); }
+  }
+  async function importCanva(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const match = designLink.trim().match(/^(?:https:\/\/www\.canva\.com\/design\/)?(D[A-Za-z0-9]{7,39})(?:\/[^\s]*)?$/);
+    if (!match) { setNotice("Abre o design no Canva e copia o endereço que contém /design/."); return; }
+    setBusy(true); setNotice("");
+    try {
+      await canvaCall({ action: "import", design_id: match[1], page: Number(canvaPage), name: canvaName });
+      setRevision(value => value + 1); setNotice("Página do Canva importada para a biblioteca.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Falha na importação."); }
+    finally { setBusy(false); }
+  }
+  async function disconnectCanva() {
+    if (!window.confirm("Desligar a conta Canva do clube?")) return;
+    setBusy(true);
+    try { await canvaCall({ action: "disconnect" }); setCanva({ configured: true, connected: false }); setNotice("Canva desligado."); }
+    catch (error) { setNotice(error instanceof Error ? error.message : "Falha ao desligar."); }
+    finally { setBusy(false); }
+  }
 
   useEffect(() => {
     let active = true;
@@ -166,6 +218,21 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
   return <div className="page-stack marketing-view">
     <div className="page-title-row"><div><p className="eyebrow">Direção · Comunicação</p><h1>Marketing do clube</h1><p className="muted">Prepara imagens para as redes sociais com os designs do clube.</p></div></div>
     {notice && <div className="notice-banner" role="status">{notice}</div>}
+    <section className="panel form-panel">
+      <div className="panel-heading"><div><p className="eyebrow">Design</p><h2>Canva</h2></div></div>
+      {canva?.connected ? <>
+        <p className="privacy-hint">Conta ligada. Importa uma página como imagem para a biblioteca. Os textos que já estão na imagem devem ser removidos no Canva antes da importação.</p>
+        <form onSubmit={event => void importCanva(event)}><div className="form-grid">
+          <label className="field-wide">Endereço do design Canva<input type="url" required value={designLink} onChange={event => setDesignLink(event.target.value)} /></label>
+          <label>Página<input type="number" min="1" max="100" required value={canvaPage} onChange={event => setCanvaPage(event.target.value)} /></label>
+          <label>Nome do modelo<input required maxLength={120} value={canvaName} onChange={event => setCanvaName(event.target.value)} /></label>
+        </div><button className="button button-primary" disabled={busy}>Importar página</button></form>
+        <button className="text-button" disabled={busy} onClick={() => void disconnectCanva()}>Desligar Canva</button>
+      </> : <>
+        <p className="privacy-hint">{canva?.configured ? "Autoriza a conta Canva do clube para importar designs." : "A ligação ao Canva precisa de ser configurada no portal de desenvolvimento."}</p>
+        <button className="button button-primary" disabled={busy || !canva?.configured} onClick={() => void connectCanva()}>Ligar Canva</button>
+      </>}
+    </section>
     <div className="marketing-workspace">
       <section className="panel form-panel"><div className="panel-heading"><h2>Editar publicação</h2></div>
         <div className="form-grid">
