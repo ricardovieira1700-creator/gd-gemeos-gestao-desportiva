@@ -43,6 +43,7 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
   const [error, setError] = useState("");
   const [reloadCounter, setReloadCounter] = useState(0);
   const [search, setSearch] = useState("");
+  const [accessLink, setAccessLink] = useState("");
 
   async function invoke(action: string, values: Record<string, unknown> = {}) {
     const { data, error: invokeError } = await client.functions.invoke("manage-club-users", {
@@ -149,6 +150,17 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
     } finally { setBusy(false); }
   }
 
+  async function createAccessLink(user: ManagedUser) {
+    setBusy(true); setMessage(""); setError("");
+    try {
+      const result = await invoke("create_access_link", { club_id: clubId, target_user_id: user.id });
+      if (!result?.link) throw new Error("Não foi possível gerar a ligação.");
+      setAccessLink(String(result.link));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Não foi possível gerar a ligação.");
+    } finally { setBusy(false); }
+  }
+
   return (
     <div className="page-stack user-management-view">
       <div className="page-title-row">
@@ -157,6 +169,16 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
       </div>
       {message && <div className="notice-banner" role="status">{message}</div>}
       {error && <div className="form-error" role="alert">{error}</div>}
+      {accessLink && <ActionDialog label="Ligação de acesso" onClose={() => setAccessLink("")}>
+        <div className="form-panel"><h2>Ligação de acesso</h2>
+          <p>Partilha esta ligação apenas com a pessoa a quem pertence a conta. Permite definir a palavra-passe e só pode ser usada uma vez.</p>
+          <label>Ligação<input readOnly value={accessLink} onFocus={(event) => event.target.select()} /></label>
+          <button type="button" className="button button-primary" onClick={() => {
+            void navigator.clipboard.writeText(accessLink).then(() => setMessage("Ligação copiada.")).catch(() => setMessage("Seleciona e copia a ligação manualmente."));
+          }}>Copiar ligação</button>
+          <button type="button" className="button button-secondary" onClick={() => setAccessLink("")}>Fechar</button>
+        </div>
+      </ActionDialog>}
 
       {draft && (
         <ActionDialog label={draft.id ? "Editar utilizador" : "Convidar utilizador"} onClose={() => setDraft(null)}>
@@ -191,7 +213,7 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
         ) : <div className="staff-users-list">{visibleUsers.map((user) => (
           <article className={user.is_active ? "staff-user-card" : "staff-user-card is-inactive"} key={user.id}>
             <div className="staff-user-copy"><div className="staff-user-title"><strong>{user.full_name}</strong><span className={user.is_active ? "staff-account-status active" : "staff-account-status"}>{user.is_active ? "Ativa" : "Desativada"}</span></div><small>{staffRoleLabel(user.role)} · {user.email}</small><small>ID do clube: {user.login_code || "A gerar"}{user.last_sign_in_at ? ` · Último acesso ${new Date(user.last_sign_in_at).toLocaleDateString("pt-PT")}` : " · Ainda sem sessão"}</small>{user.team_season_ids.length > 0 && <small>Equipas: {user.team_season_ids.map((id) => teamOptions.find((team) => team.id === id)?.label ?? "Equipa").join(", ")}</small>}{["coach", "coordinator"].includes(user.role) && <small>Áreas: {staffAreas.filter((area) => user.areas?.includes(area.id)).map((area) => area.label).join(", ") || "Sem acesso"}</small>}</div>
-            <div className="staff-user-actions"><button className="button button-secondary button-small" disabled={busy} onClick={() => startEdit(user)}>Editar</button><button className="button button-secondary button-small" disabled={busy || !user.is_active} onClick={() => void sendPasswordReset(user)}>Redefinir acesso</button><button className={user.is_active ? "button button-danger button-small" : "button button-primary button-small"} disabled={busy} onClick={() => void setActive(user, !user.is_active)}>{user.is_active ? "Bloquear" : "Reativar"}</button></div>
+            <div className="staff-user-actions"><button className="button button-secondary button-small" disabled={busy} onClick={() => startEdit(user)}>Editar</button><button className="button button-secondary button-small" disabled={busy || !user.is_active} onClick={() => void createAccessLink(user)}>Gerar ligação de acesso</button><button className="button button-secondary button-small" disabled={busy || !user.is_active} onClick={() => void sendPasswordReset(user)}>Redefinir acesso</button><button className={user.is_active ? "button button-danger button-small" : "button button-primary button-small"} disabled={busy} onClick={() => void setActive(user, !user.is_active)}>{user.is_active ? "Bloquear" : "Reativar"}</button></div>
           </article>
         ))}</div>}
       </section>
