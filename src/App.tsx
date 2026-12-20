@@ -686,7 +686,7 @@ function ClubApp({
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
   onTeamSeasonDeleted: (teamId: string) => void;
 }) {
-  const [tab, setTab] = useState<TabId>("home");
+  const [tab, setTab] = useState<TabId>(() => new URLSearchParams(window.location.search).has("canva") && profile.role === "admin" ? "marketing" : "home");
   const [trainingRequest, setTrainingRequest] = useState<TrainingRequest | null>(null);
   const [fixtureRequest, setFixtureRequest] = useState<Fixture | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
