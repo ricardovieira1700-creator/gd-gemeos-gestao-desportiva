@@ -12,3 +12,6 @@ verify_jwt = true
 
 [functions.whatsapp-automation]
 verify_jwt = false
+
+[functions.canva-integration]
+verify_jwt = false
