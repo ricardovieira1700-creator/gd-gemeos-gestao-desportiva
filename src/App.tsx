@@ -12,7 +12,7 @@ import {
 } from "./lib/offline-events";
 import { readLocalCache, removeLocalCache, writeLocalCache } from "./lib/offline-cache";
 import { clearOfflineData, signOutAndClearOfflineData } from "./lib/session-cleanup";
-import { supabase } from "./lib/supabase";
+import { supabase, finishAuthCallback } from "./lib/supabase";
 import EvolutionView, { type EvolutionTeamSeason } from "./EvolutionView";
 import ClubManagementView from "./ClubManagementView";
 import SensitiveAccessView from "./SensitiveAccessView";
@@ -244,25 +244,30 @@ function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [passwordSetup, setPasswordSetup] = useState(false);
+  const [callbackError, setCallbackError] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const linkType = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type");
-    if (["invite", "recovery", "signup"].includes(linkType ?? "")) setPasswordSetup(true);
-    void client.auth.getSession().then(({ data }) => {
-      if (active) {
-        setSession(data.session);
-        setLoading(false);
-      }
-    });
-    const { data } = client.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession);
-      if (event === "PASSWORD_RECOVERY") setPasswordSetup(true);
+    let unsubscribe: (() => void) | undefined;
+    void (async () => {
+      const callback = await finishAuthCallback(client);
+      if (!active) return;
+      if (callback === "password") setPasswordSetup(true);
+      if (callback === "expired") setCallbackError(true);
+      const { data: sessionData } = await client.auth.getSession();
+      if (!active) return;
+      setSession(sessionData.session);
       setLoading(false);
-    });
+      const { data } = client.auth.onAuthStateChange((event, nextSession) => {
+        setSession(nextSession);
+        if (event === "SIGNED_IN") setCallbackError(false);
+        if (event === "PASSWORD_RECOVERY") setPasswordSetup(true);
+      });
+      unsubscribe = () => data.subscription.unsubscribe();
+    })();
     return () => {
       active = false;
-      data.subscription.unsubscribe();
+      unsubscribe?.();
     };
   }, [client]);
 
@@ -270,16 +275,16 @@ function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
     return <main className="center-state"><span className="loader" />A carregar a sessão…</main>;
   }
   if (passwordSetup) return <PasswordSetupScreen client={client} />;
-  if (!session) return <LoginScreen client={client} />;
+  if (!session || callbackError) return <LoginScreen client={client} callbackError={callbackError} />;
   return <SignedInApp client={client} session={session} />;
 }
 
-function LoginScreen({ client }: { client: SupabaseClient<any> }) {
+function LoginScreen({ client, callbackError = false }: { client: SupabaseClient<any>; callbackError?: boolean }) {
   const [loginMode, setLoginMode] = useState<"email" | "club-code">("email");
   const [loginCode, setLoginCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(callbackError ? "A ligação de convite ou recuperação expirou ou já foi utilizada. Pede à direção uma nova ligação." : "");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
