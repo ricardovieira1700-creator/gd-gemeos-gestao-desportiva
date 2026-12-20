@@ -48,7 +48,14 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
     const { data, error: invokeError } = await client.functions.invoke("manage-club-users", {
       body: { action, ...values },
     });
-    if (invokeError) throw new Error("Não foi possível concluir a operação. Confirma a ligação e tenta novamente.");
+    if (invokeError) {
+      const response = "context" in invokeError ? invokeError.context : null;
+      if (response instanceof Response) {
+        const detail = await response.clone().json().catch(() => null) as { error?: string } | null;
+        if (detail?.error) throw new Error(detail.error);
+      }
+      throw new Error("Não foi possível concluir a operação. Confirma a ligação e tenta novamente.");
+    }
     if (data?.error) throw new Error(String(data.error));
     return data;
   }
