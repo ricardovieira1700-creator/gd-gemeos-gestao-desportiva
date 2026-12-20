@@ -24,6 +24,7 @@ import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
 import ClubCalendarReference from "./ClubCalendarReference";
 import ClubCalendarView from "./ClubCalendarView";
+import MarketingView from "./MarketingView";
 import ActionDialog from "./ActionDialog";
 import SelectMenu from "./SelectMenu";
 import type { Fixture } from "./domain/club-calendar";
@@ -196,7 +197,7 @@ function cacheMatchData(matchId: string, events: MatchEventRecord[], squad: Squa
   });
 }
 
-type TabId = "home" | "plantel" | "agenda" | "treinos" | "jogos" | "evolucao" | "clube" | "staff" | "calendario";
+type TabId = "home" | "plantel" | "agenda" | "treinos" | "jogos" | "evolucao" | "clube" | "staff" | "calendario" | "marketing";
 type TrainingRequest = { sessionId?: string; startsAt?: string };
 
 const tabs: { id: TabId; label: string; icon: string }[] = [
@@ -208,6 +209,7 @@ const tabs: { id: TabId; label: string; icon: string }[] = [
   { id: "jogos", label: "Jogos", icon: "◉" },
   { id: "evolucao", label: "Evolução", icon: "↗" },
   { id: "clube", label: "Clube", icon: "♧" },
+  { id: "marketing", label: "Marketing", icon: "▧" },
   { id: "staff", label: "Equipa técnica", icon: "♙" },
 ];
 
@@ -770,7 +772,7 @@ function ClubApp({
   const areas = profile.role === "admin" ? allStaffAreas : profile.areas ?? [];
   const areaForTab: Partial<Record<TabId, StaffArea>> = { plantel: "roster", treinos: "training", jogos: "matches", evolucao: "evolution" };
   const visibleTabs = profile.role === "admin" ? tabs : tabs.filter((item) =>
-    item.id !== "staff" && item.id !== "clube" && item.id !== "calendario"
+    item.id !== "staff" && item.id !== "clube" && item.id !== "calendario" && item.id !== "marketing"
       && (item.id !== "agenda" || areas.includes("training") || areas.includes("matches"))
       && (!areaForTab[item.id] || areas.includes(areaForTab[item.id]!)));
   useEffect(() => {
@@ -915,6 +917,7 @@ function ClubApp({
               {tab === "clube" && profile.role === "admin" && (
                 <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} onTeamSeasonDeleted={onTeamSeasonDeleted} accessMode="admin" />
               )}
+              {tab === "marketing" && profile.role === "admin" && <MarketingView client={client} clubId={profile.club_id} profileId={profile.id} teams={teamSeasons} />}
               {tab === "staff" && profile.role === "admin" && (
                 <StaffView client={client} clubId={profile.club_id} profileId={profile.id} teamSeason={teamSeason} teamSeasons={teamSeasons} />
               )}
