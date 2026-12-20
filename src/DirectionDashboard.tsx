@@ -32,7 +32,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
   teams: Team[];
   onNavigate: (destination: Destination, teamId?: string) => void;
 }) {
-  const [data, setData] = useState<{ registrations: Registration[]; events: Event[]; dues: Due[]; payments: Payment[]; expenses: Expense[] } | null>(null);
+  const [data, setData] = useState<{ registrations: Registration[]; events: Event[]; dues: Due[]; payments: Payment[]; expenses: Expense[]; revenues: { amount: number; received_on: string | null }[] } | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -52,6 +52,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
         collect<Due>((a,b) => client.from("membership_dues").select("id,amount,due_date").eq("club_id", clubId).order("id").range(a,b)),
         collect<Payment>((a,b) => client.from("member_payments").select("membership_due_id,amount").eq("club_id", clubId).order("id").range(a,b)),
         collect<Expense>((a,b) => client.from("club_expenses").select("amount,paid_at").eq("club_id", clubId).order("id").range(a,b)),
+        collect<{ amount: number; received_on: string | null }>((a,b) => client.from("club_revenues").select("amount,received_on").eq("club_id", clubId).order("id").range(a,b)),
       ]);
       if (!active) return;
       if (results.some((r) => r.status === "rejected")) setError("Alguns dados não foram carregados. Tenta atualizar o painel.");
@@ -60,7 +61,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
       };
       const trainings = value<{ id: string; team_season_id: string; starts_at: string; title: string }>(1);
       const matches = value<{ id: string; team_season_id: string; kickoff_at: string; opponent: string; status: string }>(2);
-      setData({ registrations: value<Registration>(0), dues: value<Due>(3), payments: value<Payment>(4), expenses: value<Expense>(5),
+      setData({ registrations: value<Registration>(0), dues: value<Due>(3), payments: value<Payment>(4), expenses: value<Expense>(5), revenues: value<{ amount: number; received_on: string | null }>(6),
         events: [...trainings.map(t => ({ ...t, date: t.starts_at })), ...matches.filter(m => m.status !== "finished").map(m => ({ ...m, date: m.kickoff_at, title: "Jogo vs. " + m.opponent }))].sort((a,b) => a.date.localeCompare(b.date)) });
       setLoading(false);
     }
@@ -79,7 +80,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
     const expiring = data.registrations.filter(r => [r.registration_expires_on, r.medical_exam_expires_on].some(d => d && d <= soon));
     return {
       athletes: new Set(data.registrations.map(r => r.athlete_id)).size,
-      received: data.payments.reduce((s,p) => s + Number(p.amount), 0),
+      received: data.payments.reduce((s,p) => s + Number(p.amount), 0) + data.revenues.filter(r => r.received_on).reduce((s,r) => s + Number(r.amount), 0),
       spent: data.expenses.filter(e => e.paid_at).reduce((s,e) => s + Number(e.amount), 0),
       overdue, overdueAmount: overdue.reduce((s,d) => s + Math.max(0, Number(d.amount) - (paid.get(d.id) ?? 0)), 0),
       expiring,
