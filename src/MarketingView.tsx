@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
+type Game = { id: string; opponent: string; is_home: boolean; kickoff_at: string; status: string; home_score: number; away_score: number };
+type Template = { id: string; name: string; file_path: string };
+const formats = [{ value: "post", label: "Publicação · 1080 × 1350", width: 1080, height: 1350 }, { value: "story", label: "Story · 1080 × 1920", width: 1080, height: 1920 }, { value: "square", label: "Quadrado · 1080 × 1080", width: 1080, height: 1080 }];
+const types = [{ value: "match", label: "Dia de jogo", title: "MATCH DAY" }, { value: "goal", label: "Golo", title: "GOLO!" }, { value: "result", label: "Resultado final", title: "RESULTADO FINAL" }, { value: "custom", label: "Comunicado", title: "COMUNICADO" }];
+
+export default function MarketingView({ client, clubId, profileId, teams }: {
+  client: SupabaseClient<any>; clubId: string; profileId: string; teams: Team[];
+}) {
+  const [teamId, setTeamId] = useState(teams[0]?.id ?? "");
+  const [games, setGames] = useState<Game[]>([]);
+  const [gameId, setGameId] = useState("");
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [templateId, setTemplateId] = useState("");
+  const [format, setFormat] = useState("post");
+  const [kind, setKind] = useState("goal");
+  const [headline, setHeadline] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [scorer, setScorer] = useState("");
+  const [home, setHome] = useState("0");
+  const [away, setAway] = useState("0");
+  const [follow, setFollow] = useState(true);
+  const [background, setBackground] = useState<HTMLImageElement | null>(null);
+  const [logo, setLogo] = useState<HTMLImageElement | null>(null);
+  const [accent, setAccent] = useState("#ffffff");
+  const [position, setPosition] = useState(72);
+  const [titlePosition, setTitlePosition] = useState(12);
+  const [showLogo, setShowLogo] = useState(true);
+  const [showTitle, setShowTitle] = useState(true);
+  const [showScore, setShowScore] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const game = games.find(item => item.id === gameId);
+  const teamName = teams.find(item => item.id === teamId)?.teams?.name ?? "GD Gémeos";
+  const size = formats.find(item => item.value === format)!;
+  const title = headline.trim() || types.find(item => item.value === kind)!.title;
+
+  useEffect(() => {
+    let active = true;
+    void client.from("club_marketing_templates").select("id,name,file_path").eq("club_id", clubId).order("created_at", { ascending: false }).then(({ data, error }) => {
+      if (!active) return;
+      if (error) setNotice("Não foi possível carregar os modelos.");
+      else setTemplates((data ?? []) as Template[]);
+    });
+    const image = new Image(); image.onload = () => { if (active) setLogo(image); }; image.src = "/gd-gemeos-logo.png";
+    return () => { active = false; };
+  }, [client, clubId, revision]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (!teamId) return;
+      const { data, error } = await client.from("matches").select("id,opponent,is_home,kickoff_at,status,home_score,away_score").eq("team_season_id", teamId).order("kickoff_at", { ascending: false }).limit(100);
+      if (!active) return;
+      if (error) { setNotice("Não foi possível carregar os jogos."); return; }
+      const rows = (data ?? []) as Game[];
+      setGames(rows);
+      setGameId(current => rows.some(row => row.id === current) ? current : (rows.find(row => row.status === "live") ?? rows.find(row => row.status === "scheduled") ?? rows[0])?.id ?? "");
+    }
+    setGames([]); setGameId("");
+    void load();
+    return () => { active = false; };
+  }, [client, teamId]);
+
+  useEffect(() => {
+    if (!follow || !gameId) return;
+    let active = true;
+    async function sync() {
+      const { data } = await client.from("matches").select("home_score,away_score,status").eq("id", gameId).eq("team_season_id", teamId).maybeSingle();
+      if (!active || !data) return;
+      setHome(String(data.home_score)); setAway(String(data.away_score));
+      setGames(current => current.map(item => item.id === gameId ? { ...item, ...data } : item));
+    }
+    void sync(); const timer = window.setInterval(() => void sync(), 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [client, follow, gameId, teamId]);
+
+  useEffect(() => {
+    let active = true; setBackground(null);
+    const template = templates.find(item => item.id === templateId);
+    if (!template) return;
+    void client.storage.from("club-documents").download(template.file_path).then(({ data, error }) => {
+      if (!active) return;
+      if (error || !data) { setNotice("Não foi possível abrir o fundo."); return; }
+      const url = URL.createObjectURL(data); const image = new Image();
+      image.onload = () => { URL.revokeObjectURL(url); if (active) setBackground(image); };
+      image.onerror = () => { URL.revokeObjectURL(url); if (active) setNotice("O fundo não é uma imagem válida."); };
+      image.src = url;
+    });
+    return () => { active = false; };
+  }, [client, templates, templateId]);
+
+  useEffect(() => {
+    const el = canvas.current; const ctx = el?.getContext("2d");
+    if (!el || !ctx) return;
+    const w = size.width, h = size.height;
+    ctx.fillStyle = "#101010"; ctx.fillRect(0, 0, w, h);
+    if (background) {
+      const scale = Math.max(w / background.width, h / background.height);
+      const iw = background.width * scale, ih = background.height * scale;
+      ctx.drawImage(background, (w-iw)/2, (h-ih)/2, iw, ih);
+    } else {
+      ctx.strokeStyle = "#252525"; ctx.lineWidth = 3;
+      for (let x = -h; x < w; x += 38) { ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x+h, 0); ctx.stroke(); }
+    }
+    const y = h * position / 100;
+    // A readable score panel sits over any supplied artwork.
+    const fit = (value: string, x: number, baseline: number, max: number, initial: number, color: string) => {
+      let font = initial; ctx.font = `900 ${font}px Impact, Arial Narrow, sans-serif`;
+      while (ctx.measureText(value).width > max && font > 22) { font -= 2; ctx.font = `900 ${font}px Impact, Arial Narrow, sans-serif`; }
+      ctx.fillStyle = color; ctx.fillText(value, x, baseline);
+    };
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    if (showScore) {
+      ctx.fillStyle = "rgba(0,0,0,.78)"; ctx.fillRect(35, y-105, w-70, 260);
+      ctx.fillStyle = accent; ctx.fillRect(65, y-80, 90, 8);
+      fit(game?.is_home === false ? game.opponent : teamName, w/2, y-28, w-140, 42, "#fff");
+      fit(`${home}  –  ${away}`, w/2, y+65, w-140, 100, "#fff");
+      fit(game?.is_home === false ? teamName : game?.opponent ?? "Adversário", w/2, y+120, w-140, 40, "#fff");
+    }
+    ctx.textAlign = "left";
+    const titleY = h * titlePosition / 100;
+    if (showTitle) fit(title.toUpperCase(), 65, titleY, w-130, 100, accent);
+    if (scorer && kind === "goal") fit(scorer, 65, titleY+65, w-130, 48, "#fff");
+    if (subtitle) fit(subtitle, 65, h-50, w-130, 34, "#fff");
+    if (logo && showLogo) ctx.drawImage(logo, w-155, 32, 110, 110);
+  }, [size, background, logo, position, titlePosition, showLogo, showTitle, showScore, accent, game, teamName, home, away, title, scorer, kind, subtitle]);
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+    const file = data.get("file"); const name = String(data.get("name") ?? "").trim();
+    if (!(file instanceof File) || !["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 20*1024*1024 || !name) {
+      setNotice("Escolhe uma imagem PNG, JPG ou WEBP até 20 MB e indica um nome."); return;
+    }
+    setBusy(true); setNotice("");
+    const path = `${clubId}/marketing/${crypto.randomUUID()}.${file.type === "image/png" ? "png" : file.type === "image/jpeg" ? "jpg" : "webp"}`;
+    const { error: uploadError } = await client.storage.from("club-documents").upload(path, file, { contentType: file.type });
+    if (uploadError) { setBusy(false); setNotice("Não foi possível carregar o fundo."); return; }
+    const { error } = await client.from("club_marketing_templates").insert({ club_id: clubId, name, file_path: path, created_by: profileId });
+    if (error) { await client.storage.from("club-documents").remove([path]); setNotice("Não foi possível guardar o modelo."); }
+    else { setTemplateId(""); setRevision(v => v+1); form.reset(); setNotice("Modelo guardado."); }
+    setBusy(false);
+  }
+  async function removeTemplate(item: Template) {
+    if (!window.confirm(`Apagar o modelo “${item.name}”?`)) return;
+    const { error } = await client.from("club_marketing_templates").delete().eq("id", item.id).eq("club_id", clubId);
+    if (error) { setNotice("Não foi possível apagar o modelo."); return; }
+    await client.storage.from("club-documents").remove([item.file_path]);
+    if (templateId === item.id) setTemplateId("");
+    setRevision(v => v+1); setNotice("Modelo removido.");
+  }
+  function download() {
+    canvas.current?.toBlob(blob => {
+      if (!blob) { setNotice("Não foi possível exportar a imagem."); return; }
+      const url = URL.createObjectURL(blob); const a = document.createElement("a");
+      a.href = url; a.download = `gd-gemeos-${kind}-${format}.png`; a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  }
+  return <div className="page-stack marketing-view">
+    <div className="page-title-row"><div><p className="eyebrow">Direção · Comunicação</p><h1>Marketing do clube</h1><p className="muted">Prepara imagens para as redes sociais com os designs do clube.</p></div></div>
+    {notice && <div className="notice-banner" role="status">{notice}</div>}
+    <div className="marketing-workspace">
+      <section className="panel form-panel"><div className="panel-heading"><h2>Editar publicação</h2></div>
+        <div className="form-grid">
+          <label>Equipa<select value={teamId} onChange={e => setTeamId(e.target.value)}>{teams.map(t => <option key={t.id} value={t.id}>{t.teams?.name} · {t.seasons?.name}</option>)}</select></label>
+          <label>Jogo<select value={gameId} onChange={e => setGameId(e.target.value)}><option value="">Sem jogo</option>{games.map(g => <option key={g.id} value={g.id}>{g.opponent} · {new Date(g.kickoff_at).toLocaleDateString("pt-PT")}</option>)}</select></label>
+          <label>Tipo<select value={kind} onChange={e => setKind(e.target.value)}>{types.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
+          <label>Formato<select value={format} onChange={e => setFormat(e.target.value)}>{formats.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}</select></label>
+          <label className="field-wide">Fundo<select value={templateId} onChange={e => setTemplateId(e.target.value)}><option value="">Fundo do clube</option>{templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+          <label className="field-wide">Título personalizado<input value={headline} onChange={e => setHeadline(e.target.value)} placeholder={types.find(t => t.value === kind)?.title} maxLength={70} /></label>
+          {kind === "goal" && <label className="field-wide">Marcador do golo<input value={scorer} onChange={e => setScorer(e.target.value)} maxLength={80} placeholder="Nome do jogador" /></label>}
+          <label className="field-wide">Texto de rodapé<input value={subtitle} onChange={e => setSubtitle(e.target.value)} maxLength={100} /></label>
+          <label className="field-wide"><span><input type="checkbox" checked={follow && !!gameId} disabled={!gameId} onChange={e => setFollow(e.target.checked)} /> Atualizar resultado a partir do jogo</span></label>
+          <label>Casa<input type="number" min="0" max="99" value={home} disabled={follow && !!gameId} onChange={e => setHome(e.target.value)} /></label>
+          <label>Fora<input type="number" min="0" max="99" value={away} disabled={follow && !!gameId} onChange={e => setAway(e.target.value)} /></label>
+          <label>Cor do destaque<input type="color" value={accent} onChange={e => setAccent(e.target.value)} /></label>
+          <label>Posição do marcador<input type="range" min="30" max="87" value={position} onChange={e => setPosition(Number(e.target.value))} /></label>
+          <label>Posição do título<input type="range" min="8" max="75" value={titlePosition} onChange={e => setTitlePosition(Number(e.target.value))} /></label>
+          <div className="marketing-options">
+            <label><input type="checkbox" checked={showTitle} onChange={e => setShowTitle(e.target.checked)} /> Título</label>
+            <label><input type="checkbox" checked={showScore} onChange={e => setShowScore(e.target.checked)} /> Marcador</label>
+            <label><input type="checkbox" checked={showLogo} onChange={e => setShowLogo(e.target.checked)} /> Logótipo</label>
+          </div>
+        </div><button className="button button-primary" onClick={download}>Descarregar PNG</button>
+      </section>
+      <section className="panel marketing-preview"><div className="panel-heading"><h2>Pré-visualização</h2></div><canvas ref={canvas} width={size.width} height={size.height} aria-label="Pré-visualização da publicação" /></section>
+    </div>
+    <section className="panel form-panel"><div className="panel-heading"><h2>Biblioteca de fundos</h2></div>
+      <form onSubmit={event => void upload(event)}><div className="form-grid"><label>Nome do modelo<input name="name" required maxLength={120} /></label><label>Imagem<input name="file" type="file" accept="image/png,image/jpeg,image/webp" required /></label></div><button className="button button-primary" disabled={busy}>Guardar fundo</button></form>
+      {templates.map(t => <div className="direction-row" key={t.id}><strong>{t.name}</strong><button className="text-button danger-text" onClick={() => void removeTemplate(t)}>Apagar</button></div>)}
+    </section>
+  </div>;
+}
