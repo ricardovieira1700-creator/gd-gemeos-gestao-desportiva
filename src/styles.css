@@ -1716,3 +1716,9 @@ select option { color: #eee; background: #1b1b1b; }
   .select-menu-list { animation: none; }
   .select-menu-trigger, .select-menu-trigger svg { transition: none; }
 }
+.marketing-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+.marketing-preview canvas { display: block; width: 100%; max-height: 72vh; object-fit: contain; background: #101010; border-radius: 8px; }
+.marketing-options { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.marketing-options label { display: flex; align-items: center; gap: 6px; }
+.marketing-options input, .marketing-view .form-grid input[type="checkbox"] { width: auto; min-height: auto; }
+@media (max-width: 800px) { .marketing-workspace { grid-template-columns: 1fr; } }
