@@ -15,7 +15,6 @@ function readKeySet(envName: string): string {
 
 const publishableKey = readKeySet("SUPABASE_PUBLISHABLE_KEYS") || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const secretKey = readKeySet("SUPABASE_SECRET_KEYS") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const primaryAdminUserId = Deno.env.get("PRIMARY_ADMIN_USER_ID")?.trim() ?? "";
 const siteUrl = (Deno.env.get("APP_SITE_URL") || "https://gd-gemeos.vercel.app").replace(/\/$/, "");
 const corsOrigins = new Set(["https://gd-gemeos.vercel.app", "http://localhost:5173", "http://127.0.0.1:5173"]);
 const staffRoles = new Set([
@@ -122,12 +121,8 @@ Deno.serve(async (request: Request) => {
     const { data: actor, error: actorError } = await admin.from("profiles")
       .select("id, club_id, role, is_active")
       .eq("id", callerData.user.id).maybeSingle();
-    if (!primaryAdminUserId) {
-      console.error("PRIMARY_ADMIN_USER_ID is not configured.");
-      fail("A gestão de contas ainda não está configurada para o administrador principal.", 503);
-    }
-    if (actorError || !actor || actor.id !== primaryAdminUserId || actor.club_id !== clubId || actor.role !== "admin" || actor.is_active !== true) {
-      fail("Só o administrador principal pode gerir contas de utilizadores.", 403);
+    if (actorError || !actor || actor.club_id !== clubId || actor.role !== "admin" || actor.is_active !== true) {
+      fail("Só uma conta ativa da direção pode gerir utilizadores.", 403);
     }
 
     if (body.action === "list") {
@@ -253,6 +248,23 @@ Deno.serve(async (request: Request) => {
         }
       }
       return jsonResponse({ success: true, ...(warning ? { warning } : {}) }, 200, headers);
+    }
+
+    if (body.action === "create_access_link") {
+      if (!isUuid(body.target_user_id)) fail("A conta selecionada não é válida.");
+      const target = await getTargetUser(admin, clubId, body.target_user_id);
+      if (!target.is_active) fail("Reativa a conta antes de gerar a ligação.");
+      const { data: authData, error: authError } = await admin.auth.admin.getUserById(target.id);
+      const email = authData.user?.email;
+      if (authError || !email) fail("Não foi possível localizar o email da conta.", 404);
+      const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({ type: "recovery", email });
+      if (linkError || !linkData?.properties?.hashed_token || linkData.user?.id !== target.id) {
+        fail("Não foi possível gerar a ligação de acesso. Tenta novamente.", 502);
+      }
+      const link = new URL(`${siteUrl}/`);
+      link.searchParams.set("token_hash", linkData.properties.hashed_token);
+      link.searchParams.set("type", "recovery");
+      return jsonResponse({ link: link.toString() }, 200, headers);
     }
 
     if (body.action === "send_password_reset") {
