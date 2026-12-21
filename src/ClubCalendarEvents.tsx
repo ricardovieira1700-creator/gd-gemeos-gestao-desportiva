@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import TeamCalendar, { type CalendarEvent } from "./TeamCalendar";
+import { isUpcomingMatch } from "./domain/upcoming-matches";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
 type ClubEvent = CalendarEvent & { teamId: string; teamLabel: string };
 type Training = { id: string; team_season_id: string; title: string; starts_at: string; ends_at: string | null; venue: string | null };
-type Match = { id: string; team_season_id: string; opponent: string; is_home: boolean; kickoff_at: string; kickoff_time_confirmed: boolean; venue: string | null };
+type Match = { id: string; team_season_id: string; opponent: string; is_home: boolean; kickoff_at: string; kickoff_time_confirmed: boolean; venue: string | null; status: string };
 
 async function allRows<T>(client: SupabaseClient<any>, table: string, columns: string, ids: string[]): Promise<T[]> {
   const rows: T[] = [];
@@ -38,13 +39,13 @@ export default function ClubCalendarEvents({ client, teams, revision, isClubWide
       try {
         const [trainings, matches] = await Promise.all([
           canTraining ? allRows<Training>(client, "training_sessions", "id,team_season_id,title,starts_at,ends_at,venue", ids) : Promise.resolve([] as Training[]),
-          canMatches ? allRows<Match>(client, "matches", "id,team_season_id,opponent,is_home,kickoff_at,kickoff_time_confirmed,venue", ids) : Promise.resolve([] as Match[]),
+          canMatches ? allRows<Match>(client, "matches", "id,team_season_id,opponent,is_home,kickoff_at,kickoff_time_confirmed,venue,status", ids) : Promise.resolve([] as Match[]),
         ]);
         if (!live) return;
         const labels = new Map(teams.map(t => [t.id, (t.teams?.name ?? "Equipa") + " · " + (t.seasons?.name ?? "Época")]));
         setEvents([
           ...trainings.map(t => ({ id: t.id, teamId: t.team_season_id, teamLabel: labels.get(t.team_season_id) ?? "Equipa", kind: "training" as const, title: t.title, start: t.starts_at, end: t.ends_at, venue: t.venue })),
-          ...matches.map(m => ({ id: m.id, teamId: m.team_season_id, teamLabel: labels.get(m.team_season_id) ?? "Equipa", kind: "match" as const, title: m.is_home ? (labels.get(m.team_season_id) ?? "Equipa").split(" · ")[0] + " vs. " + m.opponent : m.opponent + " vs. " + (labels.get(m.team_season_id) ?? "Equipa").split(" · ")[0], start: m.kickoff_at, timeConfirmed: m.kickoff_time_confirmed, venue: m.venue })),
+          ...matches.filter(m => isUpcomingMatch(m.kickoff_at, m.status)).map(m => ({ id: m.id, teamId: m.team_season_id, teamLabel: labels.get(m.team_season_id) ?? "Equipa", kind: "match" as const, title: m.is_home ? (labels.get(m.team_season_id) ?? "Equipa").split(" · ")[0] + " vs. " + m.opponent : m.opponent + " vs. " + (labels.get(m.team_season_id) ?? "Equipa").split(" · ")[0], start: m.kickoff_at, timeConfirmed: m.kickoff_time_confirmed, venue: m.venue })),
         ]);
       } catch { if (live) setError(true); }
       finally { if (live) setLoading(false); }
