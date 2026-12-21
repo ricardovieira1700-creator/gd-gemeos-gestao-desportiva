@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { fixturesFor, weeklySchedule, type Fixture } from "./domain/club-calendar";
-import SelectMenu from "./SelectMenu";
+import { lisbonDay } from "./domain/upcoming-matches";
 
 type Team = { id: string; teams: { name: string; category?: string } | null; seasons: { name: string } | null };
 export default function ClubCalendarReference({ team, global, onPrepareMatch, onPrepareTraining }: { team: Team; global: boolean; onPrepareMatch?: (fixture: Fixture) => void; onPrepareTraining?: (startsAt: string) => void }) {
   const [view, setView] = useState<"fixtures" | "training">("fixtures");
-  const [filter, setFilter] = useState<"all" | "upcoming">("all");
   const fixtures = fixturesFor(team.teams?.name ?? "", team.teams?.category, team.seasons?.name);
   const isReferenceSeason = team.seasons?.name.replace(/\s/g, "") === "2026/2027";
   const today = new Date();
-  const todayKey = [today.getFullYear(), String(today.getMonth()+1).padStart(2,"0"), String(today.getDate()).padStart(2,"0")].join("-");
-  const visible = fixtures.filter(f => filter === "all" || f.date >= todayKey);
+  const todayKey = lisbonDay(today);
+  const visible = fixtures.filter(f => f.date >= todayKey);
   function prepareTraining(weekday: number, time: string) {
     const date = new Date();
     const offset = (weekday + 1 - date.getDay() + 7) % 7;
@@ -28,8 +27,6 @@ export default function ClubCalendarReference({ team, global, onPrepareMatch, on
     </div>
     {view === "fixtures" ? <>
       {fixtures.length ? <>
-        <div className="calendar-filter"><span>Mostrar</span><SelectMenu label="Mostrar jogos" value={filter} onChange={value => setFilter(value as "all" | "upcoming")}
-          options={[{ value: "all", label: "Toda a época" }, { value: "upcoming", label: "A partir de hoje" }]} /></div>
         <p className="privacy-hint">Datas e casa/fora conforme o cartaz. Horários e locais por confirmar. Estes dados são de referência e não criam convocatórias.</p>
         <div className="calendar-reference-list">{visible.map(f => <div key={f.date} className="direction-row">
           <span><b>{f.opponent}</b><small>{new Date(f.date + "T12:00:00").toLocaleDateString("pt-PT")} · {f.home ? "Casa" : "Fora"}</small></span>
