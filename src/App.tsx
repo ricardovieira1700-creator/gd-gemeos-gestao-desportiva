@@ -18,7 +18,8 @@ import ClubManagementView from "./ClubManagementView";
 import SensitiveAccessView from "./SensitiveAccessView";
 import SensitiveStaffView from "./SensitiveStaffView";
 import TrainingPlanningView from "./TrainingPlanningView";
-import { downloadSquadPdf, printSquadDocument, type SquadDocument } from "./domain/squad-document";
+import { downloadSquadPdf, type SquadDocument } from "./domain/squad-document";
+import { createPortal } from "react-dom";
 import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
@@ -1939,6 +1940,30 @@ function GamesView({
   );
 }
 
+function SquadPrintPreview({ document: squad, onClose }: { document: SquadDocument; onClose: () => void }) {
+  function print() {
+    const body = window.document.body;
+    body.classList.add("printing-squad");
+    const reset = () => body.classList.remove("printing-squad");
+    window.addEventListener("afterprint", reset, { once: true });
+    try { window.print(); } finally { window.setTimeout(reset, 120000); }
+  }
+  return createPortal(<div className="squad-preview-overlay">
+    <div className="squad-preview-controls">
+      <button className="button button-primary" onClick={print}>Imprimir</button>
+      <button className="button button-secondary" onClick={() => downloadSquadPdf(squad)}>Descarregar PDF</button>
+      <button className="button button-secondary" onClick={onClose}>Fechar</button>
+    </div>
+    <article className="squad-preview-paper">
+      <p>Grupo Desportivo de Gémeos</p><h1>Convocatória · {squad.title}</h1>
+      {squad.details.map((detail, i) => <p key={i}>{detail}</p>)}
+      <table><thead><tr><th>N.º</th><th>Atleta</th><th>Função</th></tr></thead>
+        <tbody>{squad.players.map((player, i) => <tr key={i}><td>{player.number}</td><td>{player.name}</td><td>{player.role}</td></tr>)}</tbody>
+      </table>
+    </article>
+  </div>, window.document.body);
+}
+
 function MatchDetail({
   client,
   profile,
@@ -1963,6 +1988,7 @@ function MatchDetail({
   const [events, setEvents] = useState<MatchEventRecord[]>([]);
   const [queued, setQueued] = useState<OfflineMatchEvent[]>([]);
   const [squad, setSquad] = useState<SquadRecord[]>([]);
+  const [printPreview, setPrintPreview] = useState(false);
   const [athleteId, setAthleteId] = useState("");
   const [incomingId, setIncomingId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2310,12 +2336,6 @@ function MatchDetail({
       }),
     };
   }
-  function printSquad() {
-    if (!printSquadDocument(squadDocument())) {
-      setNotice("O navegador bloqueou a impressão. Usa Descarregar PDF para imprimir o ficheiro.");
-    }
-  }
-
   async function copySquadToWhatsApp() {
     const selected = registrations
       .filter((player) => squad.some((item) => item.registration_id === player.id))
@@ -2474,7 +2494,8 @@ function MatchDetail({
 
       <section className="panel match-squad-panel">
         <div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Convocatória e onze</h2></div><span className="count-pill">{squad.length} convocados</span></div>
-        <div className="squad-tools"><p className="privacy-hint">Atletas lesionados ou indisponíveis ficam fora da seleção.</p><div className="squad-print-actions"><button className="button button-secondary button-small" type="button" onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={printSquad}>Imprimir convocatória</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button></div></div>
+        <div className="squad-tools"><p className="privacy-hint">Atletas lesionados ou indisponíveis ficam fora da seleção.</p><div className="squad-print-actions"><button className="button button-secondary button-small" type="button" onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => setPrintPreview(true)}>Imprimir convocatória</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button></div></div>
+        {printPreview && <SquadPrintPreview document={squadDocument()} onClose={() => setPrintPreview(false)} />}
 
         {registrations.length === 0 ? <EmptyState title="Plantel vazio" detail="Adiciona atletas antes de preparar a convocatória." /> : (
           <div className="squad-list">
