@@ -26,7 +26,7 @@ import ClubCalendarView from "./ClubCalendarView";
 import MarketingView from "./MarketingView";
 import ActionDialog from "./ActionDialog";
 import SelectMenu from "./SelectMenu";
-import TeamCalendar from "./TeamCalendar";
+import ClubCalendarEvents from "./ClubCalendarEvents";
 import type { Fixture } from "./domain/club-calendar";
 import { staffRoleLabel } from "./domain/staff-access.js";
 import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
@@ -688,6 +688,7 @@ function ClubApp({
   const [tab, setTab] = useState<TabId>(() => new URLSearchParams(window.location.search).has("canva") && profile.role === "admin" ? "marketing" : "home");
   const [trainingRequest, setTrainingRequest] = useState<TrainingRequest | null>(null);
   const [fixtureRequest, setFixtureRequest] = useState<Fixture | null>(null);
+  const [matchRequest, setMatchRequest] = useState<string | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [trainings, setTrainings] = useState<TrainingSession[]>([]);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
@@ -863,9 +864,18 @@ function ClubApp({
               )}
               {tab === "agenda" && (
                 <AgendaView
+                  client={client}
+                  calendarTeams={teamSeasons}
+                  calendarRevision={reloadCounter}
+                  clubWide={profile.role === "admin"}
+                  onOpenTeamEvent={(teamId, event) => {
+                    onTeamSeasonChange(teamId);
+                    if (event.kind === "training") {
+                      setTrainingRequest({ sessionId: event.id });
+                      setTab("treinos");
+                    } else { setMatchRequest(event.id); setTab("jogos"); }
+                  }}
                   teamSeason={teamSeason}
-                  trainings={trainings}
-                  matches={matches}
                   canCreateTraining={areas.includes("training")}
                   canManageMatches={areas.includes("matches")}
                   referenceTeams={profile.role === "admin" ? teamSeasons : undefined}
@@ -874,7 +884,6 @@ function ClubApp({
                     setFixtureRequest(fixture);
                     setTab("jogos");
                   }}
-                  onOpenGames={() => setTab("jogos")}
                   onPrepareTraining={(teamId, startsAt) => {
                     onTeamSeasonChange(teamId);
                     setTrainingRequest({ startsAt });
@@ -897,6 +906,8 @@ function ClubApp({
               )}
               {tab === "jogos" && areas.includes("matches") && (
                 <GamesView
+                  matchRequest={matchRequest}
+                  onMatchHandled={() => setMatchRequest(null)}
                   fixtureRequest={fixtureRequest}
                   onFixtureHandled={() => setFixtureRequest(null)}
                   client={client}
@@ -1683,40 +1694,37 @@ function RosterView({
   );
 }
 
-function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canCreateTraining, canManageMatches, referenceTeams, onPrepareMatch, onOpenGames, onPrepareTraining }: {
-  teamSeason: TeamSeason; trainings: TrainingSession[]; matches: MatchRecord[];
+function AgendaView({ client, calendarTeams, calendarRevision, clubWide, onOpenTeamEvent, teamSeason, onOpenTraining, canCreateTraining, canManageMatches, referenceTeams, onPrepareMatch, onPrepareTraining }: {
+  client: SupabaseClient<any>; calendarTeams: TeamSeason[]; calendarRevision: number;
+  clubWide: boolean;
+  onOpenTeamEvent: (teamId: string, event: import("./TeamCalendar").CalendarEvent) => void;
+  teamSeason: TeamSeason;
   onOpenTraining: (request: TrainingRequest) => void;
   canCreateTraining: boolean;
   canManageMatches: boolean;
   referenceTeams?: TeamSeason[];
   onPrepareMatch: (teamId: string, fixture: Fixture) => void;
-  onOpenGames: () => void;
   onPrepareTraining: (teamId: string, startsAt: string) => void;
 }) {
   const [view, setView] = useState<"upcoming" | "reference">("upcoming");
   const teamName = teamSeason.teams?.name ?? "Equipa";
-  const events = [
-    ...trainings.map(item => ({ id: item.id, kind: "training" as const, start: item.starts_at, end: item.ends_at, title: item.title, venue: item.venue })),
-    ...matches.map(item => ({ id: item.id, kind: "match" as const, start: item.kickoff_at, title: teamName + " vs. " + item.opponent, venue: item.venue, timeConfirmed: item.kickoff_time_confirmed })),
-  ];
 
   return (
     <div className="page-stack">
-      <PageTitle eyebrow={`Planeamento · ${teamName}`} title="Calendário" subtitle="Horários de treinos e jogos da equipa" action={canCreateTraining ? <button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button> : undefined} />
+      <PageTitle eyebrow={referenceTeams ? "Direção · Clube" : `Planeamento · ${teamName}`} title="Calendário" subtitle={referenceTeams ? "Todos os jogos e treinos do clube" : "Horários das equipas atribuídas"} action={canCreateTraining ? <button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button> : undefined} />
       {referenceTeams && <div className="segmented-control" aria-label="Vista da agenda">
-        <button className={view === "upcoming" ? "selected" : ""} onClick={() => setView("upcoming")}>Próximos compromissos</button>
+        <button className={view === "upcoming" ? "selected" : ""} onClick={() => setView("upcoming")}>Calendário geral</button>
         <button className={view === "reference" ? "selected" : ""} onClick={() => setView("reference")}>Referências do clube</button>
       </div>}
       {view === "reference" && referenceTeams ? <ClubCalendarView teams={referenceTeams} onPrepareMatch={onPrepareMatch} onPrepareTraining={onPrepareTraining} /> :
-        <TeamCalendar events={events} teamName={teamName} onOpen={event => {
-          if (event.kind === "training" && canCreateTraining) onOpenTraining({ sessionId: event.id });
-          if (event.kind === "match" && canManageMatches) onOpenGames();
-        }} canOpen={event => event.kind === "training" ? canCreateTraining : canManageMatches} />}
+        <ClubCalendarEvents client={client} teams={calendarTeams} revision={calendarRevision} isClubWide={clubWide} canTraining={canCreateTraining} canMatches={canManageMatches} onOpen={onOpenTeamEvent} />}
     </div>
   );
 }
 
 function GamesView({
+  matchRequest,
+  onMatchHandled,
   fixtureRequest,
   onFixtureHandled,
   client,
@@ -1728,6 +1736,8 @@ function GamesView({
   onCreated,
   setNotice,
 }: {
+  matchRequest: string | null;
+  onMatchHandled: () => void;
   fixtureRequest: Fixture | null;
   onFixtureHandled: () => void;
   client: SupabaseClient<any>;
@@ -1752,6 +1762,11 @@ function GamesView({
   const [periodLength, setPeriodLength] = useState("45");
   const [busy, setBusy] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<MatchRecord | null>(null);
+  useEffect(() => {
+    if (!matchRequest) return;
+    const match = matches.find(item => item.id === matchRequest);
+    if (match) { setSelectedMatch(match); onMatchHandled(); }
+  }, [matchRequest, matches, onMatchHandled]);
   const [confirmMatch, setConfirmMatch] = useState<MatchRecord | null>(null);
   const [confirmTime, setConfirmTime] = useState("");
 
