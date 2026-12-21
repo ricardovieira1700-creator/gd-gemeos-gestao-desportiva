@@ -1777,3 +1777,14 @@ select option { color: #eee; background: #1b1b1b; }
   .tc-scroll { max-height: none; overflow: visible; }
   .team-calendar, .tc-grid-head, .tc-event { print-color-adjust: exact; }
 }
+
+.squad-print-sheet { display: none; }
+.squad-print-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media print {
+  body:has(.squad-print-sheet) > :not(.squad-print-sheet) { display: none !important; }
+  .squad-print-sheet { display: block; color: #000; background: #fff; padding: 12mm; font: 12pt Arial, sans-serif; }
+  .squad-print-sheet h1, .squad-print-sheet h2 { color: #000; }
+  .squad-print-sheet table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  .squad-print-sheet th, .squad-print-sheet td { border: 1px solid #999; padding: 7px; text-align: left; }
+  .squad-print-sheet tr { break-inside: avoid; }
+}
