@@ -22,7 +22,6 @@ import EventAvailabilityEditor from "./EventAvailabilityEditor";
 import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
-import ClubCalendarReference from "./ClubCalendarReference";
 import ClubCalendarView from "./ClubCalendarView";
 import MarketingView from "./MarketingView";
 import ActionDialog from "./ActionDialog";
@@ -204,7 +203,6 @@ const tabs: { id: TabId; label: string; icon: string }[] = [
   { id: "home", label: "Início", icon: "⌂" },
   { id: "plantel", label: "Plantel", icon: "♟" },
   { id: "agenda", label: "Agenda", icon: "▦" },
-  { id: "calendario", label: "Calendário", icon: "▤" },
   { id: "treinos", label: "Treinos", icon: "▣" },
   { id: "jogos", label: "Jogos", icon: "◉" },
   { id: "evolucao", label: "Evolução", icon: "↗" },
@@ -867,15 +865,23 @@ function ClubApp({
                   teamSeason={teamSeason}
                   trainings={trainings}
                   matches={matches}
-                  canSeeReference={areas.includes("training") && areas.includes("matches")}
+                  canCreateTraining={areas.includes("training")}
+                  canManageMatches={areas.includes("matches")}
+                  referenceTeams={profile.role === "admin" ? teamSeasons : undefined}
+                  onPrepareMatch={(teamId, fixture) => {
+                    onTeamSeasonChange(teamId);
+                    setFixtureRequest(fixture);
+                    setTab("jogos");
+                  }}
+                  onOpenGames={() => setTab("jogos")}
+                  onPrepareTraining={(teamId, startsAt) => {
+                    onTeamSeasonChange(teamId);
+                    setTrainingRequest({ startsAt });
+                    setTab("treinos");
+                  }}
                   onOpenTraining={(request) => { setTrainingRequest(request); setTab("treinos"); }}
                 />
               )}
-              {tab === "calendario" && profile.role === "admin" && <ClubCalendarView teams={teamSeasons} onPrepareMatch={(teamId, fixture) => {
-                onTeamSeasonChange(teamId);
-                setFixtureRequest(fixture);
-                setTab("jogos");
-              }} />}
               {tab === "treinos" && areas.includes("training") && (
                 <TrainingPlanningView
                   client={client}
@@ -1676,12 +1682,18 @@ function RosterView({
   );
 }
 
-function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canSeeReference }: {
+function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canCreateTraining, canManageMatches, referenceTeams, onPrepareMatch, onOpenGames, onPrepareTraining }: {
   teamSeason: TeamSeason; trainings: TrainingSession[]; matches: MatchRecord[];
   onOpenTraining: (request: TrainingRequest) => void;
-  canSeeReference: boolean;
+  canCreateTraining: boolean;
+  canManageMatches: boolean;
+  referenceTeams?: TeamSeason[];
+  onPrepareMatch: (teamId: string, fixture: Fixture) => void;
+  onOpenGames: () => void;
+  onPrepareTraining: (teamId: string, startsAt: string) => void;
 }) {
   const [mode, setMode] = useState<"week" | "month">("week");
+  const [view, setView] = useState<"upcoming" | "reference">("upcoming");
 
   const rangeEnd = new Date();
   rangeEnd.setDate(rangeEnd.getDate() + (mode === "week" ? 7 : 31));
@@ -1696,9 +1708,12 @@ function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canSeeRefe
 
   return (
     <div className="page-stack">
-      <PageTitle eyebrow={`Planeamento · ${teamName}`} title="Agenda" subtitle="Treinos completos e jogos da equipa" action={<button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button>} />
-      {canSeeReference && <ClubCalendarReference team={teamSeason} global={false} onPrepareTraining={startsAt => onOpenTraining({ startsAt })} />}
-      <section className="panel agenda-panel">
+      <PageTitle eyebrow={`Planeamento · ${teamName}`} title="Agenda" subtitle="Próximos treinos e jogos da equipa" action={canCreateTraining ? <button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button> : undefined} />
+      {referenceTeams && <div className="segmented-control" aria-label="Vista da agenda">
+        <button className={view === "upcoming" ? "selected" : ""} onClick={() => setView("upcoming")}>Próximos compromissos</button>
+        <button className={view === "reference" ? "selected" : ""} onClick={() => setView("reference")}>Referências do clube</button>
+      </div>}
+      {view === "reference" && referenceTeams ? <ClubCalendarView teams={referenceTeams} onPrepareMatch={onPrepareMatch} onPrepareTraining={onPrepareTraining} /> : <section className="panel agenda-panel">
         <div className="agenda-toolbar">
           <div><p className="eyebrow">{teamName} · {teamSeason.seasons?.name}</p><h2>Próximos compromissos</h2></div>
           <div className="segmented-control">
@@ -1716,13 +1731,14 @@ function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canSeeRefe
                   <div className={event.kind === "match" ? "agenda-event-icon match" : "agenda-event-icon"}>{event.kind === "match" ? "◉" : "▦"}</div>
                   <div className="agenda-event-copy"><span className="event-type">{event.kind === "match" ? "Jogo" : "Treino"} · {event.kind === "match" && event.item.kickoff_time_confirmed === false ? "Hora por confirmar" : formatTime(event.date)}</span><strong>{event.title}</strong><small>{event.place || "Local por definir"}</small></div>
                   <div className="agenda-date"><strong>{formatShortDate(event.date)}</strong><small>{formatWeekday(event.date)}</small></div>
-                  {event.kind === "training" && <button className="button button-secondary button-small" onClick={() => onOpenTraining({ sessionId: event.id })}>Abrir ficha</button>}
+                  {event.kind === "training" && canCreateTraining && <button className="button button-secondary button-small" onClick={() => onOpenTraining({ sessionId: event.id })}>Abrir ficha</button>}
+                  {event.kind === "match" && canManageMatches && <button className="button button-secondary button-small" onClick={onOpenGames}>Ver jogos</button>}
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 }
