@@ -1801,3 +1801,37 @@ select option { color: #eee; background: #1b1b1b; }
   body.printing-squad .squad-preview-paper { max-width: none; margin: 0; padding: 0; }
   body.printing-squad .squad-preview-paper tr { break-inside: avoid; }
 }
+
+/* Mobile navigation and dense management screens */
+@media (max-width: 720px) {
+  .bottom-nav {
+    display: flex; align-items: stretch; gap: 5px; overflow-x: auto;
+    overscroll-behavior-x: contain; scrollbar-width: thin;
+    padding: 5px 10px calc(5px + env(safe-area-inset-bottom));
+    height: calc(70px + env(safe-area-inset-bottom)); scroll-padding-inline: 10px;
+  }
+  .bottom-nav-item { flex: 0 0 72px; min-width: 0; gap: 4px; padding: 4px; }
+  .bottom-nav-item small { font-size: 10px; white-space: nowrap; }
+  .page-content { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .page-stack, .panel, .form-grid, .main-column { min-width: 0; }
+  .page-title-row .button, .page-title-action .button { max-width: 100%; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .form-grid label { font-size: 12px; min-width: 0; }
+  .form-grid input, .form-grid select, .form-grid textarea { min-width: 0; font-size: 16px; }
+  .squad-tools, .squad-print-actions { align-items: stretch; }
+  .squad-print-actions { width: 100%; }
+  .squad-print-actions .button { flex: 1 1 140px; width: auto; }
+  .game-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .game-row .game-opponent { flex: 1 1 140px; min-width: 0; }
+  .squad-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 7px; padding-block: 10px; }
+  .squad-row select { grid-column: 2 / -1; grid-row: 2; font-size: 14px; min-height: 40px; }
+  .squad-row .captain-check { grid-column: 2; }
+  .squad-row .minutes-cell { grid-column: 3; grid-row: 1; }
+  .squad-player-name strong { white-space: normal; overflow-wrap: anywhere; }
+  .tc-scroll { max-height: 60vh; }
+  .tc-toolbar { gap: 10px; }
+  .tc-actions { gap: 5px; }
+  .tc-actions button:not(.button) { padding: 8px 10px; }
+  .action-dialog { max-width: calc(100vw - 16px); }
+  .squad-preview-overlay { padding: 10px; }
+}
