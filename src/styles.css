@@ -1805,14 +1805,15 @@ select option { color: #eee; background: #1b1b1b; }
 /* Mobile navigation and dense management screens */
 @media (max-width: 720px) {
   .bottom-nav {
-    display: flex; align-items: stretch; gap: 5px; overflow-x: auto;
-    overscroll-behavior-x: contain; scrollbar-width: thin;
-    padding: 5px 10px calc(5px + env(safe-area-inset-bottom));
-    height: calc(70px + env(safe-area-inset-bottom)); scroll-padding-inline: 10px;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: none; align-items: stretch; gap: 4px;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    height: calc(64px + env(safe-area-inset-bottom));
   }
-  .bottom-nav-item { flex: 0 0 72px; min-width: 0; gap: 4px; padding: 4px; }
+  .bottom-nav-item { min-width: 0; gap: 4px; padding: 4px 1px; }
   .bottom-nav-item small { font-size: 10px; white-space: nowrap; }
-  .page-content { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .staff-only-shell .bottom-nav { grid-auto-columns: 1fr; }
+  .page-content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .page-stack, .panel, .form-grid, .main-column { min-width: 0; }
   .page-title-row .button, .page-title-action .button { max-width: 100%; }
   .form-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -1821,8 +1822,11 @@ select option { color: #eee; background: #1b1b1b; }
   .squad-tools, .squad-print-actions { align-items: stretch; }
   .squad-print-actions { width: 100%; }
   .squad-print-actions .button { flex: 1 1 140px; width: auto; }
-  .game-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .game-row .game-opponent { flex: 1 1 140px; min-width: 0; }
+  .game-row { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+  .game-row .game-opponent { flex: 1 1 calc(100% - 75px); min-width: 0; }
+  .game-row .game-opponent strong { max-width: none; font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+  .game-row .button { min-height: 38px; }
+  .game-row .text-button { margin-left: auto; }
   .squad-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 7px; padding-block: 10px; }
   .squad-row select { grid-column: 2 / -1; grid-row: 2; font-size: 14px; min-height: 40px; }
   .squad-row .captain-check { grid-column: 2; }
@@ -1834,4 +1838,17 @@ select option { color: #eee; background: #1b1b1b; }
   .tc-actions button:not(.button) { padding: 8px 10px; }
   .action-dialog { max-width: calc(100vw - 16px); }
   .squad-preview-overlay { padding: 10px; }
+  .training-filter-row { grid-template-columns: minmax(0, 1fr); }
+  .training-filter-row > * { min-width: 0; width: 100%; font-size: 16px; }
+  .review-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 12px 0; }
+  .review-player { grid-column: 1 / -1; }
+  .review-row label { font-size: 12px; }
+  .review-row input { min-height: 40px; font-size: 16px; }
+  .review-row .button { min-height: 40px; font-size: 12px; }
+  .tc-month { overflow: hidden; }
+  .mobile-more-menu { display: grid; gap: 8px; padding: 18px; }
+  .mobile-more-menu h2 { margin: 0 0 8px; }
+  .mobile-more-menu button { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 10px 12px; color: #eee; background: #202020; border: 1px solid #393939; border-radius: 8px; text-align: left; }
+  .mobile-more-menu button span:last-child { margin-left: auto; }
+  .mobile-more-menu button[aria-current="page"] { border-color: #ddd; }
 }
