@@ -688,6 +688,11 @@ function ClubApp({
   onTeamSeasonDeleted: (teamId: string) => void;
 }) {
   const [tab, setTab] = useState<TabId>(() => new URLSearchParams(window.location.search).has("canva") && profile.role === "admin" ? "marketing" : "home");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    setMobileMenuOpen(false);
+  }, [tab]);
   const [trainingRequest, setTrainingRequest] = useState<TrainingRequest | null>(null);
   const [fixtureRequest, setFixtureRequest] = useState<Fixture | null>(null);
   const [matchRequest, setMatchRequest] = useState<string | null>(null);
@@ -947,12 +952,26 @@ function ClubApp({
       </div>
 
       <nav className="bottom-nav" aria-label="Navegação principal">
-        {visibleTabs.map((item) => (
+        {visibleTabs.filter(item => ["home", "plantel", "agenda", "treinos", "jogos"].includes(item.id)).map((item) => (
           <button key={item.id} className={tab === item.id ? "bottom-nav-item active" : "bottom-nav-item"} onClick={() => setTab(item.id)}>
             <span>{item.icon}</span><small>{item.label}</small>
           </button>
         ))}
+        {visibleTabs.some(item => !["home", "plantel", "agenda", "treinos", "jogos"].includes(item.id)) &&
+          <button type="button" className={!["home", "plantel", "agenda", "treinos", "jogos"].includes(tab) ? "bottom-nav-item active" : "bottom-nav-item"}
+            aria-haspopup="dialog" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}>
+            <span>•••</span><small>Mais</small>
+          </button>}
       </nav>
+      {mobileMenuOpen && <ActionDialog label="Mais áreas" onClose={() => setMobileMenuOpen(false)}>
+        <div className="mobile-more-menu"><p className="eyebrow">Navegação</p><h2>Mais áreas</h2>
+          {visibleTabs.filter(item => !["home", "plantel", "agenda", "treinos", "jogos"].includes(item.id)).map(item =>
+            <button type="button" key={item.id} aria-current={tab === item.id ? "page" : undefined}
+              onClick={() => { setTab(item.id); setMobileMenuOpen(false); }}>
+              <span aria-hidden="true">{item.icon}</span>{item.label}<span aria-hidden="true">→</span>
+            </button>)}
+        </div>
+      </ActionDialog>}
     </div>
   );
 }
