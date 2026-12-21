@@ -69,8 +69,8 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
     view === "day" ? format(date,{weekday:"long",day:"numeric",month:"long",year:"numeric"}) :
     format(first,{day:"numeric",month:"short"}) + " – " + format(last,{day:"numeric",month:"short",year:"numeric"});
   const timed = filtered.filter(e => e.timeConfirmed !== false && days.some(d => key(d) === key(new Date(e.start))));
-  const minHour = Math.min(8,...timed.map(e => new Date(e.start).getHours()));
-  const maxHour = Math.min(24,Math.max(22,...timed.map(e => Math.ceil((e.end ? minutes(new Date(e.end)) : minutes(new Date(e.start))+60)/60))));
+  const minHour = timed.length ? Math.max(0, Math.min(...timed.map(e => new Date(e.start).getHours())) - 1) : 8;
+  const maxHour = Math.min(24, Math.max(minHour + 4, ...timed.map(e => Math.ceil((e.end ? minutes(new Date(e.end)) : minutes(new Date(e.start))+60)/60) + 1)));
   const hours = Array.from({length: Math.max(1,maxHour-minHour)},(_,i)=>minHour+i);
   function card(e: CalendarEvent, style?: React.CSSProperties) {
     return <button key={e.kind+e.id} type="button" className={"tc-event tc-"+e.kind} style={style} onClick={() => setSelected(e)}>
