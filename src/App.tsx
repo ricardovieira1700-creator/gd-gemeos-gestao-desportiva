@@ -26,6 +26,7 @@ import ClubCalendarView from "./ClubCalendarView";
 import MarketingView from "./MarketingView";
 import ActionDialog from "./ActionDialog";
 import SelectMenu from "./SelectMenu";
+import TeamCalendar from "./TeamCalendar";
 import type { Fixture } from "./domain/club-calendar";
 import { staffRoleLabel } from "./domain/staff-access.js";
 import { allStaffAreas, type StaffArea } from "./domain/staff-areas";
@@ -202,7 +203,7 @@ type TrainingRequest = { sessionId?: string; startsAt?: string };
 const tabs: { id: TabId; label: string; icon: string }[] = [
   { id: "home", label: "Início", icon: "⌂" },
   { id: "plantel", label: "Plantel", icon: "♟" },
-  { id: "agenda", label: "Agenda", icon: "▦" },
+  { id: "agenda", label: "Calendário", icon: "▦" },
   { id: "treinos", label: "Treinos", icon: "▣" },
   { id: "jogos", label: "Jogos", icon: "◉" },
   { id: "evolucao", label: "Evolução", icon: "↗" },
@@ -1692,53 +1693,25 @@ function AgendaView({ teamSeason, trainings, matches, onOpenTraining, canCreateT
   onOpenGames: () => void;
   onPrepareTraining: (teamId: string, startsAt: string) => void;
 }) {
-  const [mode, setMode] = useState<"week" | "month">("week");
   const [view, setView] = useState<"upcoming" | "reference">("upcoming");
-
-  const rangeEnd = new Date();
-  rangeEnd.setDate(rangeEnd.getDate() + (mode === "week" ? 7 : 31));
-  const upcomingTraining = trainings.filter((item) => new Date(item.starts_at) >= new Date() && new Date(item.starts_at) <= rangeEnd);
-  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
-  const upcomingMatches = matches.filter((item) => item.status !== "finished" && new Date(item.kickoff_at) >= (item.kickoff_time_confirmed === false ? startOfToday : new Date()) && new Date(item.kickoff_at) <= rangeEnd);
   const teamName = teamSeason.teams?.name ?? "Equipa";
   const events = [
-    ...upcomingTraining.map((item) => ({ id: item.id, kind: "training" as const, date: item.starts_at, title: item.title, place: item.venue, item })),
-    ...upcomingMatches.map((item) => ({ id: item.id, kind: "match" as const, date: item.kickoff_at, title: teamName + " vs. " + item.opponent, place: item.venue, item })),
-  ].sort((a, b) => a.date.localeCompare(b.date));
+    ...trainings.map(item => ({ id: item.id, kind: "training" as const, start: item.starts_at, end: item.ends_at, title: item.title, venue: item.venue })),
+    ...matches.map(item => ({ id: item.id, kind: "match" as const, start: item.kickoff_at, title: teamName + " vs. " + item.opponent, venue: item.venue, timeConfirmed: item.kickoff_time_confirmed })),
+  ];
 
   return (
     <div className="page-stack">
-      <PageTitle eyebrow={`Planeamento · ${teamName}`} title="Agenda" subtitle="Próximos treinos e jogos da equipa" action={canCreateTraining ? <button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button> : undefined} />
+      <PageTitle eyebrow={`Planeamento · ${teamName}`} title="Calendário" subtitle="Horários de treinos e jogos da equipa" action={canCreateTraining ? <button className="button button-primary" onClick={() => onOpenTraining({})}>＋ Criar treino</button> : undefined} />
       {referenceTeams && <div className="segmented-control" aria-label="Vista da agenda">
         <button className={view === "upcoming" ? "selected" : ""} onClick={() => setView("upcoming")}>Próximos compromissos</button>
         <button className={view === "reference" ? "selected" : ""} onClick={() => setView("reference")}>Referências do clube</button>
       </div>}
-      {view === "reference" && referenceTeams ? <ClubCalendarView teams={referenceTeams} onPrepareMatch={onPrepareMatch} onPrepareTraining={onPrepareTraining} /> : <section className="panel agenda-panel">
-        <div className="agenda-toolbar">
-          <div><p className="eyebrow">{teamName} · {teamSeason.seasons?.name}</p><h2>Próximos compromissos</h2></div>
-          <div className="segmented-control">
-            <button className={mode === "week" ? "selected" : ""} onClick={() => setMode("week")}>7 dias</button>
-            <button className={mode === "month" ? "selected" : ""} onClick={() => setMode("month")}>30 dias</button>
-          </div>
-        </div>
-        {events.length === 0 ? (
-          <EmptyState title="Sem compromissos neste período" detail="Marca um treino ou cria um jogo para preencher a agenda." />
-        ) : (
-          <div className="agenda-list">
-            {events.map((event) => (
-              <div className="agenda-event-wrap" key={event.kind + event.id}>
-                <div className="agenda-event">
-                  <div className={event.kind === "match" ? "agenda-event-icon match" : "agenda-event-icon"}>{event.kind === "match" ? "◉" : "▦"}</div>
-                  <div className="agenda-event-copy"><span className="event-type">{event.kind === "match" ? "Jogo" : "Treino"} · {event.kind === "match" && event.item.kickoff_time_confirmed === false ? "Hora por confirmar" : formatTime(event.date)}</span><strong>{event.title}</strong><small>{event.place || "Local por definir"}</small></div>
-                  <div className="agenda-date"><strong>{formatShortDate(event.date)}</strong><small>{formatWeekday(event.date)}</small></div>
-                  {event.kind === "training" && canCreateTraining && <button className="button button-secondary button-small" onClick={() => onOpenTraining({ sessionId: event.id })}>Abrir ficha</button>}
-                  {event.kind === "match" && canManageMatches && <button className="button button-secondary button-small" onClick={onOpenGames}>Ver jogos</button>}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>}
+      {view === "reference" && referenceTeams ? <ClubCalendarView teams={referenceTeams} onPrepareMatch={onPrepareMatch} onPrepareTraining={onPrepareTraining} /> :
+        <TeamCalendar events={events} teamName={teamName} onOpen={event => {
+          if (event.kind === "training" && canCreateTraining) onOpenTraining({ sessionId: event.id });
+          if (event.kind === "match" && canManageMatches) onOpenGames();
+        }} canOpen={event => event.kind === "training" ? canCreateTraining : canManageMatches} />}
     </div>
   );
 }
@@ -2688,10 +2661,6 @@ function developmentFocusLabel(focus: AthleteDevelopmentRecord["focus"]) {
     technical: "Técnica", tactical: "Tática", physical: "Física", attitude: "Atitude", goal: "Objetivo",
   };
   return labels[focus];
-}
-
-function formatWeekday(value: string) {
-  return new Intl.DateTimeFormat("pt-PT", { weekday: "long", timeZone: "Europe/Lisbon" }).format(new Date(value));
 }
 
 function formatTime(value: string) {
