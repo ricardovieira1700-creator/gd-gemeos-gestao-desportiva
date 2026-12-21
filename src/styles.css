@@ -1788,3 +1788,16 @@ select option { color: #eee; background: #1b1b1b; }
   .squad-print-sheet th, .squad-print-sheet td { border: 1px solid #999; padding: 7px; text-align: left; }
   .squad-print-sheet tr { break-inside: avoid; }
 }
+
+.squad-preview-overlay { position: fixed; inset: 0; z-index: 200; overflow: auto; background: #222; padding: 18px; }
+.squad-preview-controls { display: flex; flex-wrap: wrap; gap: 8px; max-width: 760px; margin: 0 auto 15px; }
+.squad-preview-paper { max-width: 760px; margin: auto; padding: clamp(18px, 5vw, 40px); background: white; color: #111; font: 12pt Arial, sans-serif; }
+.squad-preview-paper h1 { color: #111; font-size: 22pt; }
+.squad-preview-paper table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+.squad-preview-paper td, .squad-preview-paper th { border: 1px solid #999; padding: 7px; text-align: left; }
+@media print {
+  body.printing-squad #root, body.printing-squad .squad-preview-controls { display: none !important; }
+  body.printing-squad .squad-preview-overlay { position: static; overflow: visible; padding: 0; background: white; }
+  body.printing-squad .squad-preview-paper { max-width: none; margin: 0; padding: 0; }
+  body.printing-squad .squad-preview-paper tr { break-inside: avoid; }
+}
