@@ -1,0 +1,68 @@
+import { useEffect, useMemo, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import TeamCalendar, { type CalendarEvent } from "./TeamCalendar";
+import SelectMenu from "./SelectMenu";
+
+type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
+type ClubEvent = CalendarEvent & { teamId: string; teamLabel: string };
+type Training = { id: string; team_season_id: string; title: string; starts_at: string; ends_at: string | null; venue: string | null };
+type Match = { id: string; team_season_id: string; opponent: string; is_home: boolean; kickoff_at: string; kickoff_time_confirmed: boolean; venue: string | null };
+
+async function allRows<T>(client: SupabaseClient<any>, table: string, columns: string, ids: string[]): Promise<T[]> {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await client.from(table).select(columns).in("team_season_id", ids)
+      .order("id").range(offset, offset + 499);
+    if (error) throw error;
+    rows.push(...(data ?? []) as T[]);
+    if (!data || data.length < 500) return rows;
+  }
+}
+
+export default function ClubCalendarEvents({ client, teams, revision, isClubWide, canTraining, canMatches, onOpen }: {
+  client: SupabaseClient<any>; teams: Team[]; revision: number;
+  isClubWide: boolean; canTraining: boolean; canMatches: boolean;
+  onOpen: (teamId: string, event: CalendarEvent) => void;
+}) {
+  const [events, setEvents] = useState<ClubEvent[]>([]);
+  const [filter, setFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const teamKey = teams.map(t => t.id).sort().join(",");
+  useEffect(() => {
+    let live = true;
+    const ids = teamKey.split(",").filter(Boolean);
+    setLoading(true); setError(false); setEvents([]);
+    if (!ids.length) { setLoading(false); return; }
+    async function load() {
+      try {
+        const [trainings, matches] = await Promise.all([
+          canTraining ? allRows<Training>(client, "training_sessions", "id,team_season_id,title,starts_at,ends_at,venue", ids) : Promise.resolve([] as Training[]),
+          canMatches ? allRows<Match>(client, "matches", "id,team_season_id,opponent,is_home,kickoff_at,kickoff_time_confirmed,venue", ids) : Promise.resolve([] as Match[]),
+        ]);
+        if (!live) return;
+        const labels = new Map(teams.map(t => [t.id, (t.teams?.name ?? "Equipa") + " · " + (t.seasons?.name ?? "Época")]));
+        setEvents([
+          ...trainings.map(t => ({ id: t.id, teamId: t.team_season_id, teamLabel: labels.get(t.team_season_id) ?? "Equipa", kind: "training" as const, title: t.title, start: t.starts_at, end: t.ends_at, venue: t.venue })),
+          ...matches.map(m => ({ id: m.id, teamId: m.team_season_id, teamLabel: labels.get(m.team_season_id) ?? "Equipa", kind: "match" as const, title: m.is_home ? (labels.get(m.team_season_id) ?? "Equipa").split(" · ")[0] + " vs. " + m.opponent : m.opponent + " vs. " + (labels.get(m.team_season_id) ?? "Equipa").split(" · ")[0], start: m.kickoff_at, timeConfirmed: m.kickoff_time_confirmed, venue: m.venue })),
+        ]);
+      } catch { if (live) setError(true); }
+      finally { if (live) setLoading(false); }
+    }
+    void load();
+    return () => { live = false; };
+  }, [client, teamKey, revision, retry, canTraining, canMatches]);
+  const visible = useMemo(() => events.filter(e => filter === "all" || e.teamId === filter)
+    .map(e => ({ ...e, title: e.kind === "training" ? e.teamLabel.split(" · ")[0] + " · " + e.title : e.title, detail: e.teamLabel })), [events, filter]);
+  return <div className="page-stack">
+    <div className="calendar-team-select"><span>Filtrar por equipa e época</span>
+      <SelectMenu label="Filtrar calendário" value={filter} onChange={setFilter}
+        options={[{ value: "all", label: isClubWide ? "Todas as equipas do clube" : "Todas as equipas atribuídas" }, ...teams.map(t => ({ value: t.id, label: (t.teams?.name ?? "Equipa") + " · " + (t.seasons?.name ?? "Época") }))]} />
+    </div>
+    {loading ? <p className="muted" role="status">A carregar calendário do clube…</p> : error ?
+      <div role="alert">Não foi possível carregar o calendário completo. <button className="button button-secondary" onClick={() => setRetry(n => n+1)}>Tentar novamente</button></div> :
+      <TeamCalendar events={visible} teamName={isClubWide ? "Calendário geral do clube" : "Calendário das equipas atribuídas"} canOpen={event => event.kind === "training" ? canTraining : canMatches}
+        onOpen={event => { const match = visible.find(e => e.id === event.id && e.kind === event.kind); if (match) onOpen(match.teamId, event); }} />}
+  </div>;
+}
