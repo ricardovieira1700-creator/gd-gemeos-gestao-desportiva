@@ -48,7 +48,7 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
   events: CalendarEvent[]; teamName: string; onOpen: (event: CalendarEvent) => void; canOpen: (event: CalendarEvent) => boolean;
 }) {
   const [date, setDate] = useState(() => midnight(new Date()));
-  const [view, setView] = useState<View>("week");
+  const [view, setView] = useState<View>(() => window.matchMedia("(max-width: 720px)").matches ? "day" : "week");
   const [training, setTraining] = useState(true);
   const [matches, setMatches] = useState(true);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
