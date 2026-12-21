@@ -18,7 +18,7 @@ import ClubManagementView from "./ClubManagementView";
 import SensitiveAccessView from "./SensitiveAccessView";
 import SensitiveStaffView from "./SensitiveStaffView";
 import TrainingPlanningView from "./TrainingPlanningView";
-import { createPortal } from "react-dom";
+import { downloadSquadPdf, printSquadDocument, type SquadDocument } from "./domain/squad-document";
 import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
@@ -2293,6 +2293,29 @@ function MatchDetail({
     cacheMatchData(match.id, events, nextSquad);
   }
 
+  function squadDocument(): SquadDocument {
+    return {
+      title: teamName,
+      details: [
+        match.is_home ? teamName + " vs. " + match.opponent : match.opponent + " vs. " + teamName,
+        new Date(match.kickoff_at).toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Lisbon" }) + " · " + (match.kickoff_time_confirmed === false ? "Hora por confirmar" : formatTime(match.kickoff_at)),
+        ...(match.venue ? ["Local: " + match.venue] : []),
+        ...(match.arrival_at ? ["Concentração: " + formatTime(match.arrival_at)] : []),
+        ...(match.meeting_point ? ["Ponto de encontro: " + match.meeting_point] : []),
+        ...(match.equipment_note ? ["Equipamento: " + match.equipment_note] : []),
+      ],
+      players: squad.slice().sort((a,b) => ({ starter: 0, substitute: 1, called_up: 2 }[a.squad_role] - { starter: 0, substitute: 1, called_up: 2 }[b.squad_role])).map(entry => {
+        const player = registrations.find(item => item.id === entry.registration_id);
+        return { number: String(player?.shirt_number ?? "—"), name: (player?.athlete?.full_name ?? "Atleta") + (entry.is_captain ? " (Cap.)" : ""), role: entry.squad_role === "starter" ? "Titular" : entry.squad_role === "substitute" ? "Suplente" : "Convocado" };
+      }),
+    };
+  }
+  function printSquad() {
+    if (!printSquadDocument(squadDocument())) {
+      setNotice("O navegador bloqueou a impressão. Usa Descarregar PDF para imprimir o ficheiro.");
+    }
+  }
+
   async function copySquadToWhatsApp() {
     const selected = registrations
       .filter((player) => squad.some((item) => item.registration_id === player.id))
@@ -2451,22 +2474,8 @@ function MatchDetail({
 
       <section className="panel match-squad-panel">
         <div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Convocatória e onze</h2></div><span className="count-pill">{squad.length} convocados</span></div>
-        <div className="squad-tools"><p className="privacy-hint">Atletas lesionados ou indisponíveis ficam fora da seleção.</p><div className="squad-print-actions"><button className="button button-secondary button-small" type="button" onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => window.print()}>Imprimir convocatória</button></div></div>
-        {createPortal(<div className="squad-print-sheet">
-          <p>Grupo Desportivo de Gémeos</p><h1>Convocatória · {teamName}</h1>
-          <h2>{match.is_home ? teamName + " vs. " + match.opponent : match.opponent + " vs. " + teamName}</h2>
-          <p>{new Date(match.kickoff_at).toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Lisbon" })} · {match.kickoff_time_confirmed === false ? "Hora por confirmar" : formatTime(match.kickoff_at)}</p>
-          {match.venue && <p>Local: {match.venue}</p>}
-          {match.arrival_at && <p>Concentração: {formatTime(match.arrival_at)}</p>}
-          {match.meeting_point && <p>Ponto de encontro: {match.meeting_point}</p>}
-          {match.equipment_note && <p>Equipamento: {match.equipment_note}</p>}
-          <table><thead><tr><th>N.º</th><th>Atleta</th><th>Função</th></tr></thead><tbody>
-            {squad.slice().sort((a,b) => ({ starter: 0, substitute: 1, called_up: 2 }[a.squad_role] - { starter: 0, substitute: 1, called_up: 2 }[b.squad_role])).map(entry => {
-              const player = registrations.find(item => item.id === entry.registration_id);
-              return <tr key={entry.registration_id}><td>{player?.shirt_number ?? "—"}</td><td>{player?.athlete?.full_name ?? "Atleta"}{entry.is_captain ? " (Cap.)" : ""}</td><td>{entry.squad_role === "starter" ? "Titular" : entry.squad_role === "substitute" ? "Suplente" : "Convocado"}</td></tr>;
-            })}
-          </tbody></table>
-        </div>, document.body)}
+        <div className="squad-tools"><p className="privacy-hint">Atletas lesionados ou indisponíveis ficam fora da seleção.</p><div className="squad-print-actions"><button className="button button-secondary button-small" type="button" onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={printSquad}>Imprimir convocatória</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button></div></div>
+
         {registrations.length === 0 ? <EmptyState title="Plantel vazio" detail="Adiciona atletas antes de preparar a convocatória." /> : (
           <div className="squad-list">
             {registrations.map((player) => {
