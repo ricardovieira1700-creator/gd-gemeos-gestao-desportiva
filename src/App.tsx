@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { calculatePlayedSeconds, formatPlayedMinutes } from "./domain/minutes.js";
+import { isUpcomingMatch, lisbonDay } from "./domain/upcoming-matches";
 import {
   flushQueuedMatchEvents,
   queueMatchEvent,
@@ -1770,6 +1771,53 @@ function GamesView({
   }, [matchRequest, matches, onMatchHandled]);
   const [confirmMatch, setConfirmMatch] = useState<MatchRecord | null>(null);
   const [confirmTime, setConfirmTime] = useState("");
+  const [showHistory, setShowHistory] = useState(false);
+  const [resultMatch, setResultMatch] = useState<MatchRecord | null>(null);
+  const [resultHome, setResultHome] = useState("");
+  const [resultAway, setResultAway] = useState("");
+  const [dateMatch, setDateMatch] = useState<MatchRecord | null>(null);
+  const [editDate, setEditDate] = useState("");
+  const [editTime, setEditTime] = useState("");
+  const [timeConfirmed, setTimeConfirmed] = useState(true);
+  function openDateEditor(match: MatchRecord) {
+    const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(match.kickoff_at));
+    const [day, time] = parts.split(" ");
+    setEditDate(day); setEditTime(time); setTimeConfirmed(match.kickoff_time_confirmed !== false); setDateMatch(match);
+  }
+  async function saveMatchDate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!dateMatch || !editDate || (timeConfirmed && !editTime)) return;
+    const local = editDate + "T" + (timeConfirmed ? editTime : "12:00");
+    // Resolve Lisbon local time using the offset at the requested date.
+    const approximate = new Date(local + "Z");
+    const offsetPart = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Lisbon", timeZoneName: "shortOffset" }).formatToParts(approximate).find(p => p.type === "timeZoneName")?.value ?? "GMT";
+    const offset = offsetPart === "GMT" ? 0 : Number(offsetPart.replace("GMT", ""));
+    const kickoff = new Date(approximate.getTime() - offset * 3600000);
+    if (!Number.isFinite(kickoff.getTime())) { setNotice("Data ou hora inválida."); return; }
+    if (matches.some(m => m.id !== dateMatch.id && m.opponent.trim().toLowerCase() === dateMatch.opponent.trim().toLowerCase() && lisbonDay(m.kickoff_at) === editDate)) {
+      setNotice("Já existe um jogo com este adversário nessa data."); return;
+    }
+    setBusy(true);
+    const { error } = await client.from("matches").update({ kickoff_at: kickoff.toISOString(), kickoff_time_confirmed: timeConfirmed })
+      .eq("id", dateMatch.id).eq("team_season_id", teamSeason.id);
+    setBusy(false);
+    if (error) { setNotice("Não foi possível alterar a data."); return; }
+    setDateMatch(null); setNotice("Data do jogo atualizada."); onCreated();
+  }
+  const upcoming = matches.filter(match => isUpcomingMatch(match.kickoff_at, match.status));
+  const past = matches.filter(match => !isUpcomingMatch(match.kickoff_at, match.status)).slice().reverse();
+  async function saveResult(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!resultMatch || resultHome === "" || resultAway === "") return;
+    const home = Number(resultHome), away = Number(resultAway);
+    if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home > 99 || away > 99) return;
+    setBusy(true);
+    const { error } = await client.from("matches").update({ home_score: home, away_score: away, status: "finished" })
+      .eq("id", resultMatch.id).eq("team_season_id", teamSeason.id);
+    setBusy(false);
+    if (error) { setNotice("Não foi possível guardar o resultado."); return; }
+    setResultMatch(null); setNotice("Resultado guardado no histórico."); onCreated();
+  }
 
   async function confirmKickoff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1904,29 +1952,63 @@ function GamesView({
             </ActionDialog>
           )}
           <section className="panel games-panel">
-            <div className="roster-toolbar"><div><p className="eyebrow">Época {teamSeason.seasons?.name}</p><h2>Calendário de jogos</h2></div><span className="count-pill">{matches.length}</span></div>
-            {matches.length === 0 ? (
+            <div className="roster-toolbar"><div><p className="eyebrow">Época {teamSeason.seasons?.name}</p><h2>Próximos jogos</h2></div><span className="count-pill">{upcoming.length}</span></div>
+            {upcoming.length === 0 ? (
               <EmptyState title="Ainda não há jogos" detail="Cria a primeira ficha de jogo para preparar a convocatória." />
             ) : (
               <div className="games-list">
-                {matches.map((match) => match.kickoff_time_confirmed === false ? (
+                {upcoming.map((match) => match.kickoff_time_confirmed === false ? (
                   <div className="game-row" key={match.id}>
                     <span className="game-date"><strong>{formatShortDate(match.kickoff_at)}</strong><small>Hora por confirmar</small></span>
                     <span className="game-opponent"><small>{match.is_home ? "Casa" : "Fora"}</small><strong>{match.opponent}</strong><small>Local por definir</small></span>
                     <button className="button button-secondary button-small" onClick={() => { setConfirmMatch(match); setConfirmTime(""); }}>Confirmar hora</button>
+                    <button className="button button-secondary button-small" onClick={() => openDateEditor(match)}>Alterar data</button>
                     <button className="text-button" onClick={() => setSelectedMatch(match)}>Abrir →</button>
                   </div>
                 ) : (
-                  <button className="game-row" key={match.id} onClick={() => setSelectedMatch(match)}>
+                  <div className="game-row" key={match.id}>
                     <span className="game-date"><strong>{formatShortDate(match.kickoff_at)}</strong><small>{formatTime(match.kickoff_at)}</small></span>
                     <span className="game-opponent"><small>{match.is_home ? "Casa" : "Fora"}</small><strong>{match.is_home ? (teamSeason.teams?.name ?? "Equipa") + " vs. " + match.opponent : match.opponent + " vs. " + (teamSeason.teams?.name ?? "Equipa")}</strong><small>{match.venue || "Local por definir"}</small></span>
                     <span className={"status-badge status-" + match.status}>{match.status === "live" ? "Ao vivo" : match.status === "finished" ? "Terminado" : "Agendado"}</span>
-                    <span className="row-chevron">›</span>
-                  </button>
+                    <button className="button button-secondary button-small" onClick={() => openDateEditor(match)}>Alterar data</button>
+                    <button className="text-button" onClick={() => setSelectedMatch(match)}>Abrir →</button>
+                  </div>
                 ))}
               </div>
             )}
           </section>
+          <section className="panel games-panel">
+            <button type="button" className="button button-secondary" aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}>{showHistory ? "Fechar histórico" : "Histórico de jogos"} · {past.length}</button>
+            {showHistory && <div className="games-list">{past.length === 0 && <p className="muted">Sem jogos anteriores.</p>}
+              {past.map(match => <div className="game-row" key={match.id}>
+                <span className="game-date">{formatShortDate(match.kickoff_at)}</span>
+                <span className="game-opponent"><strong>{match.opponent}</strong><small>{match.status === "finished" ? match.home_score + " – " + match.away_score : "Resultado por registar"}</small></span>
+                <button className="button button-secondary button-small" onClick={() => {
+                  setResultMatch(match); setResultHome(match.status === "finished" ? String(match.home_score) : ""); setResultAway(match.status === "finished" ? String(match.away_score) : "");
+                }}>Registar resultado</button>
+                <button className="button button-secondary button-small" onClick={() => openDateEditor(match)}>Alterar data</button>
+              </div>)}
+            </div>}
+          </section>
+          {dateMatch && <ActionDialog label="Alterar data do jogo" onClose={() => setDateMatch(null)}>
+            <form className="panel form-panel" onSubmit={event => void saveMatchDate(event)}>
+              <h2>Alterar data do jogo</h2><p>{dateMatch.opponent}</p>
+              <div className="form-grid">
+                <label>Data<input type="date" required value={editDate} onChange={event => setEditDate(event.target.value)} /></label>
+                <label>Hora<input type="time" required={timeConfirmed} disabled={!timeConfirmed} value={editTime} onChange={event => setEditTime(event.target.value)} /></label>
+                <label><input type="checkbox" checked={timeConfirmed} onChange={event => setTimeConfirmed(event.target.checked)} /> Hora confirmada</label>
+              </div>
+              <button className="button button-primary" disabled={busy}>Guardar data</button>
+            </form>
+          </ActionDialog>}
+          {resultMatch && <ActionDialog label="Resultado final" onClose={() => setResultMatch(null)}>
+            <form className="panel form-panel" onSubmit={event => void saveResult(event)}>
+              <h2>Resultado final</h2><p>{resultMatch.is_home ? (teamSeason.teams?.name ?? "Equipa") + " vs. " + resultMatch.opponent : resultMatch.opponent + " vs. " + (teamSeason.teams?.name ?? "Equipa")}</p>
+              <div className="form-grid"><label>Golos da equipa da casa<input type="number" min="0" max="99" required value={resultHome} onChange={e => setResultHome(e.target.value)} /></label>
+                <label>Golos da equipa visitante<input type="number" min="0" max="99" required value={resultAway} onChange={e => setResultAway(e.target.value)} /></label></div>
+              <button className="button button-primary" disabled={busy}>Guardar resultado</button>
+            </form>
+          </ActionDialog>}
           {confirmMatch && <ActionDialog label="Confirmar hora do jogo" onClose={() => setConfirmMatch(null)}>
             <form className="panel form-panel" onSubmit={event => void confirmKickoff(event)}>
               <div className="panel-heading"><div><p className="eyebrow">{confirmMatch.opponent}</p><h2>Confirmar hora</h2></div></div>
