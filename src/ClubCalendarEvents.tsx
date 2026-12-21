@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import TeamCalendar, { type CalendarEvent } from "./TeamCalendar";
-import SelectMenu from "./SelectMenu";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
 type ClubEvent = CalendarEvent & { teamId: string; teamLabel: string };
@@ -57,8 +56,10 @@ export default function ClubCalendarEvents({ client, teams, revision, isClubWide
     .map(e => ({ ...e, title: e.kind === "training" ? e.teamLabel.split(" · ")[0] + " · " + e.title : e.title, detail: e.teamLabel })), [events, filter]);
   return <div className="page-stack">
     <div className="calendar-team-select"><span>Filtrar por equipa e época</span>
-      <SelectMenu label="Filtrar calendário" value={filter} onChange={setFilter}
-        options={[{ value: "all", label: isClubWide ? "Todas as equipas do clube" : "Todas as equipas atribuídas" }, ...teams.map(t => ({ value: t.id, label: (t.teams?.name ?? "Equipa") + " · " + (t.seasons?.name ?? "Época") }))]} />
+      <select aria-label="Filtrar calendário" value={filter} onChange={event => setFilter(event.target.value)}>
+        <option value="all">{isClubWide ? "Todas as equipas do clube" : "Todas as equipas atribuídas"}</option>
+        {teams.map(t => <option key={t.id} value={t.id}>{(t.teams?.name ?? "Equipa") + " · " + (t.seasons?.name ?? "Época")}</option>)}
+      </select>
     </div>
     {loading ? <p className="muted" role="status">A carregar calendário do clube…</p> : error ?
       <div role="alert">Não foi possível carregar o calendário completo. <button className="button button-secondary" onClick={() => setRetry(n => n+1)}>Tentar novamente</button></div> :
