@@ -54,22 +54,30 @@ export function downloadSquadPdf(data: SquadDocument) {
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-export function printSquadDocument(data: SquadDocument): boolean {
-  const popup = window.open("", "_blank", "width=800,height=900");
-  if (!popup) return false;
-  popup.document.title = "Convocatória · " + data.title;
-  const style = popup.document.createElement("style");
-  style.textContent = "body{font:14px Arial,sans-serif;color:#111;background:white;padding:20px}h1{font-size:25px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:8px;text-align:left}tr{break-inside:avoid}@page{margin:15mm}";
-  popup.document.head.append(style);
-  function add(tag: string, text: string, parent: HTMLElement = popup!.document.body) {
-    const el = popup!.document.createElement(tag); el.textContent = text; parent.append(el); return el;
+export function printSquadDocument(data: SquadDocument) {
+  const frame = document.createElement("iframe");
+  frame.title = "Impressão da convocatória";
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  if (!doc || !win) { frame.remove(); return false; }
+  const style = doc.createElement("style");
+  style.textContent = "body{font:12pt Arial,sans-serif;color:#111;background:white;padding:8mm}h1{font-size:22pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:7px;text-align:left}tr{break-inside:avoid}@page{margin:12mm}";
+  doc.head.append(style);
+  doc.title = "Convocatória · " + data.title;
+  function add(tag: string, text: string, parent: HTMLElement = doc!.body) {
+    const el = doc!.createElement(tag); el.textContent = text; parent.append(el); return el;
   }
-  add("p","Grupo Desportivo de Gémeos"); add("h1","Convocatória · " + data.title);
-  data.details.forEach(detail => add("p",detail));
-  const table = add("table",""); const head = add("tr","",table);
-  ["N.º","Atleta","Função"].forEach(t => add("th",t,head));
-  data.players.forEach(p => { const row = add("tr","",table); [p.number,p.name,p.role].forEach(t => add("td",t,row)); });
-  popup.focus();
-  setTimeout(() => { if (!popup.closed) { popup.focus(); popup.print(); } }, 250);
+  add("p", "Grupo Desportivo de Gémeos"); add("h1", "Convocatória · " + data.title);
+  data.details.forEach(detail => add("p", detail));
+  const table = add("table", ""); const header = add("tr", "", table);
+  ["N.º", "Atleta", "Função"].forEach(t => add("th", t, header));
+  data.players.forEach(p => { const row = add("tr", "", table); [p.number, p.name, p.role].forEach(t => add("td", t, row)); });
+  const cleanup = () => frame.remove();
+  win.addEventListener("afterprint", cleanup, { once: true });
+  try { win.focus(); win.print(); }
+  catch { cleanup(); return false; }
+  window.setTimeout(cleanup, 120000);
   return true;
 }
