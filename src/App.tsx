@@ -946,7 +946,7 @@ function ClubApp({
         </main>
       </div>
 
-      <nav className="bottom-nav" aria-label="Navegação principal" style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}>
+      <nav className="bottom-nav" aria-label="Navegação principal">
         {visibleTabs.map((item) => (
           <button key={item.id} className={tab === item.id ? "bottom-nav-item active" : "bottom-nav-item"} onClick={() => setTab(item.id)}>
             <span>{item.icon}</span><small>{item.label}</small>
