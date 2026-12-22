@@ -1,0 +1,146 @@
+import { useEffect, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import ActionDialog from "./ActionDialog";
+
+type Status = "confirmed" | "absent" | "maybe";
+type Member = { registration_id: string; name: string; number: number | null; code: string; status: Status | null; self_reported: boolean };
+type AdminData = { token: string; members: Member[] };
+type PublicData = { title: string; starts_at: string; venue: string | null; team: string; open: boolean };
+const choices: { value: Status; label: string }[] = [
+  { value: "confirmed", label: "Vou ao treino" },
+  { value: "absent", label: "Não vou" },
+  { value: "maybe", label: "Ainda não sei" },
+];
+const dateLabel = (date: string) => new Intl.DateTimeFormat("pt-PT", {
+  timeZone: "Europe/Lisbon", dateStyle: "full", timeStyle: "short",
+}).format(new Date(date));
+
+export function trainingRsvpParams() {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  return params.has("rsvp") ? { token: params.get("rsvp") ?? "", code: params.get("code") ?? "" } : null;
+}
+
+function shareUrl(token: string, code = "") {
+  const url = new URL(window.location.href);
+  url.hash = new URLSearchParams({ rsvp: token, ...(code ? { code } : {}) }).toString();
+  return url.toString();
+}
+
+async function copyText(value: string) {
+  if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+  await navigator.clipboard.writeText(value);
+}
+
+export function TrainingRsvpManager({ client, sessionId, onClose }: {
+  client: SupabaseClient<any>; sessionId: string; onClose: () => void;
+}) {
+  const [data, setData] = useState<AdminData | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [confirmRotate, setConfirmRotate] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function refresh(prepare = false) {
+      if (prepare) {
+        const { error } = await client.rpc("prepare_training_rsvp", { p_session: sessionId });
+        if (error) { if (active) { setMessage("Não foi possível preparar a ligação. Verifica o acesso ao treino."); setBusy(false); } return; }
+      }
+      const result = await client.rpc("training_rsvp_admin", { p_session: sessionId });
+      if (!active) return;
+      if (result.error || !result.data) setMessage("Não foi possível carregar as respostas.");
+      else setData(result.data as AdminData);
+      setBusy(false);
+    }
+    void refresh(true);
+    const interval = window.setInterval(() => void refresh(), 15000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [client, sessionId]);
+
+  async function copy(value: string) {
+    try { await copyText(value); setMessage("Ligação copiada."); }
+    catch { setMessage("Não foi possível copiar. Seleciona a ligação apresentada."); }
+  }
+  async function rotate() {
+    setBusy(true);
+    const result = await client.rpc("prepare_training_rsvp", { p_session: sessionId, p_rotate: true });
+    if (result.error) setMessage("Não foi possível renovar a ligação.");
+    else {
+      const updated = await client.rpc("training_rsvp_admin", { p_session: sessionId });
+      if (updated.error) setMessage("Ligação renovada. Fecha e volta a abrir para atualizar.");
+      else { setData(updated.data as AdminData); setMessage("Ligação renovada. A anterior deixou de funcionar."); }
+    }
+    setConfirmRotate(false); setBusy(false);
+  }
+  const link = data ? shareUrl(data.token) : "";
+  const count = (status: Status | null) => data?.members.filter(m => m.status === status).length ?? 0;
+  return <ActionDialog label="Confirmações do treino" onClose={onClose}>
+    <div className="rsvp-view">
+      <p className="eyebrow">Antes do treino</p><h2>Confirmações de presença</h2>
+      <p className="muted">Partilha a ligação no grupo. Os jogadores podem responder com o nome completo, sem criar conta.</p>
+      {busy && <p role="status">A preparar…</p>}
+      {data && <>
+        <label>Ligação do grupo<input readOnly value={link} onFocus={e => e.currentTarget.select()} /></label>
+        <div className="rsvp-actions">
+          <button className="button button-primary" onClick={() => void copy(link)}>Copiar ligação</button>
+          <a className="button button-secondary" href={`https://wa.me/?text=${encodeURIComponent("Confirma a tua presença no treino: " + link + " · Indica o teu nome completo para responderes.")}`} target="_blank" rel="noreferrer">Partilhar no WhatsApp</a>
+        </div>
+        <div className="rsvp-counts">
+          {[["Confirmados", count("confirmed")], ["Ausentes", count("absent")], ["Em dúvida", count("maybe")], ["Sem resposta", count(null)]].map(([label, total]) =>
+            <div key={label}><strong>{total}</strong><small>{label}</small></div>)}
+        </div>
+        <h3>Respostas do plantel</h3>
+        <p className="muted">As respostas pelo grupo são autodeclaradas. Para uma confirmação individual, envia a ligação pessoal em privado.</p>
+        <div className="rsvp-members">{data.members.map(member => <div key={member.registration_id}>
+          <span><strong>{member.number ? `#${member.number} · ` : ""}{member.name}</strong><small>{choices.find(c => c.value === member.status)?.label ?? "Sem resposta"}{member.self_reported ? " · pelo grupo" : ""}</small></span>
+          <button className="button button-secondary button-small" onClick={() => void copy(shareUrl(data.token, member.code))}>Copiar ligação pessoal</button>
+        </div>)}</div>
+        {!data.members.length && <p>Não existem jogadores ativos nesta equipa.</p>}
+        {confirmRotate ? <div className="rsvp-actions"><span>A ligação antiga deixará de funcionar.</span><button className="button button-secondary" disabled={busy} onClick={() => void rotate()}>Confirmar renovação</button><button className="text-button" onClick={() => setConfirmRotate(false)}>Cancelar</button></div>
+          : <button className="text-button" onClick={() => setConfirmRotate(true)}>Renovar ligações</button>}
+      </>}
+      {message && <p role="status" className="toast-banner">{message}</p>}
+    </div>
+  </ActionDialog>;
+}
+
+export default function TrainingRsvpPage({ client, token, code }: { client: SupabaseClient<any>; token: string; code: string }) {
+  const [data, setData] = useState<PublicData | null>(null);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState<Status | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
+  useEffect(() => {
+    let active = true;
+    void client.rpc("training_rsvp_public", { p_token: token }).then(result => {
+      if (!active) return;
+      if (result.error || !result.data) setError("Esta ligação é inválida ou já foi renovada.");
+      else setData(result.data as PublicData);
+    });
+    return () => { active = false; };
+  }, [client, token]);
+  async function respond(value: Status) {
+    if (!code && name.trim().length < 3) { setError("Indica o teu nome completo."); return; }
+    setBusy(true); setError("");
+    const result = code
+      ? await client.rpc("respond_training_rsvp", { p_token: token, p_code: code, p_status: value })
+      : await client.rpc("respond_training_rsvp_group", { p_token: token, p_name: name.trim(), p_status: value });
+    setBusy(false);
+    if (result.error || !result.data) setError("Não foi possível guardar. Confirma o nome com o treinador ou pede uma ligação pessoal.");
+    else setStatus(value);
+  }
+  return <main className="setup-page"><section className="setup-card rsvp-view">
+    <img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="GD Gémeos" />
+    <p className="eyebrow">GD Gémeos · Treino</p><h1>Confirmar presença</h1>
+    {data && <><h2>{data.title}</h2><p>{data.team} · {dateLabel(data.starts_at)}</p>{data.venue && <p>{data.venue}</p>}
+      {!data.open ? <p>As confirmações deste treino estão encerradas.</p> : <>
+        {!code && <label>Nome completo<input value={name} maxLength={160} autoComplete="name" onChange={event => setName(event.target.value)} /></label>}
+        <p>Escolhe a tua resposta. Podes alterá-la enquanto o treino estiver aberto.</p>
+        <div className="rsvp-actions">{choices.map(choice => <button key={choice.value} disabled={busy} aria-pressed={status === choice.value}
+          className={status === choice.value ? "button button-primary" : "button button-secondary"} onClick={() => void respond(choice.value)}>{choice.label}</button>)}</div>
+        {status && <p role="status">Resposta guardada.</p>}
+      </>}</>}
+    {!data && !error && <p role="status">A carregar treino…</p>}
+    {error && <p role="alert" className="toast-banner">{error}</p>}
+  </section></main>;
+}
