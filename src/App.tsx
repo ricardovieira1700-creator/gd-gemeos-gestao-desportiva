@@ -27,6 +27,7 @@ import DirectionDashboard from "./DirectionDashboard";
 import ClubCalendarView from "./ClubCalendarView";
 import MarketingView from "./MarketingView";
 import ActionDialog from "./ActionDialog";
+import TrainingRsvpPage, { trainingRsvpParams } from "./TrainingRsvp";
 import SelectMenu from "./SelectMenu";
 import ClubCalendarEvents from "./ClubCalendarEvents";
 import type { Fixture } from "./domain/club-calendar";
@@ -216,6 +217,8 @@ const tabs: { id: TabId; label: string; icon: string }[] = [
 
 export default function App() {
   if (!supabase) return <SetupScreen />;
+  const rsvp = trainingRsvpParams();
+  if (rsvp) return <TrainingRsvpPage client={supabase} token={rsvp.token} code={rsvp.code} />;
   return <ConnectedApp client={supabase} />;
 }
 
