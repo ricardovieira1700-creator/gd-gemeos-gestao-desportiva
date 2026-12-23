@@ -48,7 +48,7 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
   events: CalendarEvent[]; teamName: string; onOpen: (event: CalendarEvent) => void; canOpen: (event: CalendarEvent) => boolean;
 }) {
   const [date, setDate] = useState(() => midnight(new Date()));
-  const [view, setView] = useState<View>(() => window.matchMedia("(max-width: 720px)").matches ? "day" : "week");
+  const [view, setView] = useState<View>(() => window.matchMedia("(max-width: 720px)").matches ? "list" : "week");
   const [training, setTraining] = useState(true);
   const [matches, setMatches] = useState(true);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
@@ -65,6 +65,8 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
     else setDate(addDays(date, n*(view === "day" ? 1 : 7)));
   }
   const last = days[days.length-1];
+  const visibleEvents = filtered.filter(e => days.some(d => key(d) === key(new Date(e.start))));
+  const nextEvent = filtered.find(e => key(new Date(e.start)) > key(last));
   const heading = view === "month" ? format(date,{month:"long",year:"numeric"}) :
     view === "day" ? format(date,{weekday:"long",day:"numeric",month:"long",year:"numeric"}) :
     format(first,{day:"numeric",month:"short"}) + " – " + format(last,{day:"numeric",month:"short",year:"numeric"});
@@ -91,8 +93,11 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
       <div className="tc-actions">{([["month","Mês"],["week","Semana"],["day","Dia"],["list","Lista"]] as const).map(([v,label]) =>
         <button key={v} aria-pressed={view===v} onClick={() => setView(v)}>{label}</button>)}</div>
     </div>
-    {view === "list" ? <div className="tc-list">{days.flatMap(d => (byDay.get(key(d)) ?? []).map(e => <div key={e.kind+e.id}><strong>{format(d,{weekday:"short",day:"numeric",month:"short"})}</strong>{card(e)}</div>))}
-      {!days.some(d => byDay.has(key(d))) && <p className="muted">Sem eventos neste período.</p>}</div> :
+    {view !== "list" && !visibleEvents.length && <div className="tc-empty"><p className="muted">Sem eventos neste período.</p>
+      {nextEvent && <button className="button button-secondary button-small" onClick={() => setDate(midnight(new Date(nextEvent.start)))}>Ir para o próximo evento</button>}</div>}
+    {view === "list" ? <div className="tc-list">{days.flatMap(d => (byDay.get(key(d)) ?? []).map(e => <div className="tc-list-entry" key={e.kind+e.id}><strong>{format(d,{weekday:"short",day:"numeric",month:"short"})}</strong>{card(e)}</div>))}
+      {!visibleEvents.length && <div className="tc-empty"><p className="muted">Sem eventos neste período.</p>
+        {nextEvent && <button className="button button-secondary button-small" onClick={() => setDate(midnight(new Date(nextEvent.start)))}>Ir para o próximo evento</button>}</div>}</div> :
       view === "month" ? <div className="tc-month">{shortDays.map(d => <b className="tc-day-label" key={d}>{d}</b>)}
         {days.map(d => <div className={"tc-month-day"+(d.getMonth()!==date.getMonth()?" outside":"")} key={key(d)}>
           <button className="tc-date-button" onClick={() => {setDate(d);setView("day");}}>{d.getDate()}</button>
