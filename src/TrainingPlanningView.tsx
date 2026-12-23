@@ -126,7 +126,7 @@ export default function TrainingPlanningView({
 }: {
   client: SupabaseClient<any>; profile: Profile; teamSeason: TeamSeason;
   registrations: Registration[]; setNotice: (message: string) => void; onCreated: () => void;
-  request: { sessionId?: string; startsAt?: string } | null; onRequestHandled: () => void;
+  request: { sessionId?: string; startsAt?: string; action?: "details" | "confirmations" } | null; onRequestHandled: () => void;
 }) {
   const [section, setSection] = useState<"overview" | "plan" | "archive">("overview");
   const [macros, setMacros] = useState<Macrocycle[]>([]);
@@ -139,6 +139,7 @@ export default function TrainingPlanningView({
   const [libraryExercises, setLibraryExercises] = useState<LibraryExercise[]>([]);
   const [librarySearch, setLibrarySearch] = useState("");
   const [executionSession, setExecutionSession] = useState<Session | null>(null);
+  const [requestedRsvp, setRequestedRsvp] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [moduleError, setModuleError] = useState("");
   const [selectedMacroId, setSelectedMacroId] = useState("");
@@ -225,7 +226,8 @@ export default function TrainingPlanningView({
     if (!request || loading) return;
     if (request.sessionId) {
       const session = sessions.find((item) => item.id === request.sessionId);
-      if (session) editSession(session);
+      if (session && request.action === "confirmations") { setSection("overview"); setRequestedRsvp(session.id); }
+      else if (session) editSession(session);
     } else {
       startNewSession();
       if (request.startsAt) setEditor((current) => current ? { ...current, starts_at: localDateTime(request.startsAt) } : current);
@@ -532,7 +534,8 @@ export default function TrainingPlanningView({
               </article>)}{activePeriods.length === 0 && <p className="training-empty-inline">Ainda não existem períodos neste macrociclo.</p>}</div>}
             </section>
             <div className="training-side-stack">
-              <section className="panel training-panel">
+              {requestedRsvp && <TrainingRsvpManager client={client} sessionId={requestedRsvp} onClose={() => setRequestedRsvp(null)} />}
+          <section className="panel training-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Faseamento</p><h2>Períodos de treino</h2></div></div>
                 {activeMacro ? <form className="training-form" onSubmit={(event) => void createPeriod(event)}>
                   <label>Período<select value={periodDraft.period_type} onChange={(event) => setPeriodDraft({ ...periodDraft, period_type: event.target.value })}><option value="preparatory">Preparatório</option><option value="competitive">Competitivo</option><option value="transitional">Transitório</option></select></label>
