@@ -1868,3 +1868,25 @@ select option { color: #eee; background: #1b1b1b; }
 .rsvp-count-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .rsvp-list-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .training-rsvp-note { display: block; font-size: .78rem; color: #bdbdbd; margin-top: .2rem; overflow-wrap: anywhere; }
+
+/* Readable calendar and match actions on small screens */
+.tc-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 0; }
+.tc-empty p { margin: 0; }
+.tc-list-entry { padding: 12px 0; border-bottom: 1px solid #363636; }
+.tc-list-entry > strong { color: #bbb; font-size: 13px; }
+.tc-list-entry .tc-event { width: 100%; padding: 10px 12px; font-size: 14px; }
+.tc-list-entry .tc-event b { font-size: 12px; }
+.tc-month-day .tc-event { flex-shrink: 0; }
+@media (max-width: 720px) {
+  .games-panel .game-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: start; gap: 8px; padding: 14px 0; transform: none; }
+  .games-panel .game-row .game-date { grid-column: 1; width: auto; }
+  .games-panel .game-row .game-opponent { grid-column: 2; }
+  .games-panel .game-row .game-opponent strong { white-space: normal; overflow-wrap: anywhere; }
+  .games-panel .game-row .game-opponent small, .games-panel .game-date small { font-size: 12px; }
+  .games-panel .game-row .button, .games-panel .game-row .text-button { grid-column: 2; justify-self: start; margin: 0; min-height: 36px; }
+  .tc-month-day { max-height: 115px; overflow-y: auto; }
+  .tc-toolbar .tc-actions { gap: 4px; }
+  .tc-toolbar .tc-actions button { min-height: 38px; }
+  .tc-heading .tc-actions { width: 100%; }
+  .tc-heading .tc-actions .button { flex: 1 1 auto; }
+}
