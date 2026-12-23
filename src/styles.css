@@ -1867,3 +1867,4 @@ select option { color: #eee; background: #1b1b1b; }
 .rsvp-count-button[aria-pressed="true"] { border-color: #fff; background: #343434; box-shadow: inset 0 0 0 1px #fff; }
 .rsvp-count-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .rsvp-list-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.training-rsvp-note { display: block; font-size: .78rem; color: #bdbdbd; margin-top: .2rem; overflow-wrap: anywhere; }
