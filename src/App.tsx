@@ -2103,6 +2103,8 @@ function MatchDetail({
   const [queued, setQueued] = useState<OfflineMatchEvent[]>([]);
   const [squad, setSquad] = useState<SquadRecord[]>([]);
   const [printPreview, setPrintPreview] = useState(false);
+  const [squadSearch, setSquadSearch] = useState("");
+  const [squadFilter, setSquadFilter] = useState<"all" | "selected" | "available">("all");
   const [athleteId, setAthleteId] = useState("");
   const [incomingId, setIncomingId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2465,7 +2467,7 @@ function MatchDetail({
     const lines = [
       `📋 *Convocatória · ${teamName}*`,
       `⚽ ${match.is_home ? `${teamName} vs. ${match.opponent}` : `${match.opponent} vs. ${teamName}`}`,
-      `📅 ${date} · ${formatTime(match.kickoff_at)}`,
+      `📅 ${date} · ${match.kickoff_time_confirmed === false ? "Hora por confirmar" : formatTime(match.kickoff_at)}`,
       match.arrival_at ? `🕒 Concentração: ${formatTime(match.arrival_at)}` : "",
       match.meeting_point ? `📍 Encontro: ${match.meeting_point}` : "",
       match.venue ? `🏟️ Local: ${match.venue}` : "",
@@ -2473,7 +2475,7 @@ function MatchDetail({
       "",
       ...selected.map((player) => {
         const role = squad.find((item) => item.registration_id === player.id)?.squad_role;
-        const suffix = role === "starter" ? " · Titular" : role === "substitute" ? " · Suplente" : "";
+        const suffix = role === "starter" ? " · Titular" : role === "substitute" ? " · Suplente" : " · Convocado";
         return `${player.shirt_number ? `#${player.shirt_number} ` : ""}${player.athlete?.full_name ?? "Atleta"}${suffix}`;
       }),
     ].filter(Boolean).join("\n");
@@ -2612,28 +2614,40 @@ function MatchDetail({
         {printPreview && <SquadPrintPreview document={squadDocument()} onClose={() => setPrintPreview(false)} />}
 
         {registrations.length === 0 ? <EmptyState title="Plantel vazio" detail="Adiciona atletas antes de preparar a convocatória." /> : (
-          <div className="squad-list">
-            {registrations.map((player) => {
+          <div className="squad-builder">
+            <div className="squad-summary">
+              {([["starter", "Titulares"], ["substitute", "Suplentes"], ["called_up", "Outros convocados"]] as const).map(([role, label]) =>
+                <div key={role}><strong>{squad.filter(item => item.squad_role === role).length}{role === "starter" ? "/11" : ""}</strong><small>{label}</small></div>)}
+            </div>
+            <div className="squad-builder-tools">
+              <label>Pesquisar jogador<input type="search" placeholder="Nome ou número" value={squadSearch} onChange={event => setSquadSearch(event.target.value)} /></label>
+              <div className="squad-filter" aria-label="Filtrar jogadores">
+                {([["all", "Todos"], ["selected", "Convocados"], ["available", "Por convocar"]] as const).map(([key, label]) =>
+                  <button type="button" key={key} aria-pressed={squadFilter === key} onClick={() => setSquadFilter(key)}>{label}</button>)}
+              </div>
+            </div>
+            <div className="squad-list">
+            {registrations.filter(player => {
+              const selected = squad.some(item => item.registration_id === player.id);
+              const query = squadSearch.trim().toLocaleLowerCase("pt-PT");
+              return (squadFilter === "all" || (squadFilter === "selected" ? selected : !selected))
+                && (!query || ((player.athlete?.full_name ?? "") + " " + (player.shirt_number ?? "")).toLocaleLowerCase("pt-PT").includes(query));
+            }).map((player) => {
               const entry = squad.find((item) => item.registration_id === player.id);
               const isSelectable = !player.injured && player.availability?.status !== "unavailable";
-              const unavailabilityLabel = player.injured || player.availability?.status === "unavailable"
-                ? "Lesionado / indisponível"
-                : "";
-              return (
-                <div className="squad-row" key={player.id}>
-                  <span className="shirt-number">{player.shirt_number ?? "—"}</span>
-                  <span className="squad-player-name"><strong>{player.athlete?.full_name ?? "Atleta"}</strong>{unavailabilityLabel && <small className="availability-warning">{unavailabilityLabel}</small>}</span>
-                  <select aria-label={"Estado na convocatória de " + player.athlete?.full_name} value={entry?.squad_role ?? ""} disabled={busy || (!entry && !isSelectable)} onChange={(event) => void updateSquad(player.id, event.target.value)}>
-                    <option value="">Fora da convocatória</option>
-                    <option value="called_up">Convocado</option>
-                    <option value="starter">Onze inicial</option>
-                    <option value="substitute">Suplente</option>
-                  </select>
-                  {entry && <label className="captain-check"><input type="checkbox" checked={entry.is_captain} onChange={(event) => void toggleCaptain(player.id, event.target.checked)} /> Capitão</label>}
-                  <span className="minutes-cell">{formatPlayedMinutes(minutesByPlayer[player.id] ?? 0).minutes}′</span>
+              return <div className="squad-builder-row" key={player.id}>
+                <span className="shirt-number">{player.shirt_number ?? "—"}</span>
+                <span className="squad-player-name"><strong>{player.athlete?.full_name ?? "Atleta"}</strong>
+                  <small>{!isSelectable ? "Lesionado / indisponível" : player.position || "Posição por definir"}{entry ? " · " + formatPlayedMinutes(minutesByPlayer[player.id] ?? 0).minutes + "′" : ""}</small></span>
+                <div className="squad-role-buttons" role="group" aria-label={"Convocatória de " + player.athlete?.full_name}>
+                  {([["starter", "Titular"], ["substitute", "Suplente"], ["called_up", "Convocar"]] as const).map(([role, label]) =>
+                    <button type="button" key={role} aria-pressed={entry?.squad_role === role} disabled={busy || (!isSelectable && !entry)}
+                      onClick={() => void updateSquad(player.id, entry?.squad_role === role ? "" : role)}>{label}</button>)}
                 </div>
-              );
+                {entry && <label className="captain-check"><input type="checkbox" checked={entry.is_captain} onChange={event => void toggleCaptain(player.id, event.target.checked)} /> Capitão</label>}
+              </div>;
             })}
+            </div>
           </div>
         )}
       </section>
