@@ -1982,6 +1982,8 @@ select option { color: #eee; background: #1b1b1b; }
 }
 
 /* Keep coach sections clearly separated at every screen size. */
+.coach-dashboard .coach-stats { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.coach-dashboard .coach-stats .stat-card:first-child { grid-column: auto; }
 .page-stack.coach-dashboard { gap: clamp(24px, 2.4vw, 40px); }
 .coach-dashboard .home-columns { gap: clamp(16px, 1.8vw, 28px); }
 .coach-dashboard .home-columns > .panel,
@@ -1994,9 +1996,6 @@ select option { color: #eee; background: #1b1b1b; }
   .coach-dashboard .home-columns > .panel,
   .coach-dashboard .coach-shortcuts { padding: 16px; }
 }
-
-.coach-dashboard .coach-stats { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
-.coach-dashboard .coach-stats .stat-card:first-child { grid-column: auto; }
 
 /* Shared mobile spacing and controls */
 @media (max-width: 720px) {
@@ -2022,3 +2021,13 @@ select option { color: #eee; background: #1b1b1b; }
   .segmented-control button { min-height: 40px; }
   .bottom-nav-item small { white-space: normal; text-align: center; line-height: 1.15; }
 }
+
+.staff-quick-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.quick-tools-dialog { display: grid; gap: 14px; padding: 20px; }
+.quick-tools-dialog label { display: grid; gap: 8px; }
+.quick-tools-dialog input { width: 100%; min-height: 44px; padding: 10px; }
+.quick-tools-list { display: grid; gap: 6px; max-height: 45vh; overflow-y: auto; }
+.quick-tools-list button, .athlete-match-history li { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; padding: 12px; border: 1px solid #444; background: #202020; color: #eee; border-radius: 6px; }
+.quick-tools-list small, .athlete-match-history small { display: block; color: #aaa; }
+.athlete-match-history ul { display: grid; gap: 6px; list-style: none; padding: 0; }
+@media (max-width:720px) { .staff-quick-tools .button { flex: 1; min-height: 44px; } }
