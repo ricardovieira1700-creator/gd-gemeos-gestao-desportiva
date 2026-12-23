@@ -1,32 +1,32 @@
-const CACHE_NAME = "gd-gemeos-shell-v1";
-const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "gd-gemeos-shell-v2";
+const APP_SHELL = ["/", "/assets/app.js", "/assets/app.css", "/manifest.webmanifest", "/icon.svg", "/gd-gemeos-logo.png"];
+const SHELL_PATHS = new Set(APP_SHELL);
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
-  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
-    ),
+    caches.keys().then((keys) => Promise.all(keys
+      .filter((key) => key.startsWith("gd-gemeos-shell-") && key !== CACHE_NAME)
+      .map((key) => caches.delete(key)))).then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  // Never cache authentication callbacks, query strings or API responses.
+  if (url.origin !== self.location.origin || url.search || !SHELL_PATHS.has(url.pathname)) return;
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
+    fetch(request).then((response) => {
+      if (response.ok && response.type === "basic") {
         const copy = response.clone();
-        void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        return response;
-      })
-      .catch(async () => (await caches.match(event.request)) || Response.error()),
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy)));
+      }
+      return response;
+    }).catch(async () => (await caches.match(url.pathname, { cacheName: CACHE_NAME })) || Response.error()),
   );
 });
