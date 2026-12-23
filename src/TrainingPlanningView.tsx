@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import TacticalBoard, { TacticalBoardPreview } from "./TacticalBoard";
@@ -50,7 +50,7 @@ type Session = {
   final_description: string | null; athlete_feedback: string | null; post_training_notes: string | null;
   execution_notes?: string | null; execution_recorded_at?: string | null;
 };
-type Attendance = { training_session_id: string; registration_id: string; status: string };
+type Attendance = { training_session_id: string; registration_id: string; status: string; note?: string | null; marked_by?: string | null };
 type Venue = { id: string; name: string; surface: string | null; dimensions: string | null; active: boolean };
 type SessionDraft = Omit<Session, "id" | "ends_at"> & { id?: string; ends_at?: string | null; exercises: Exercise[] };
 
@@ -197,7 +197,7 @@ export default function TrainingPlanningView({
     if (nextSessions.length) {
       const [exerciseResult, attendanceResult] = await Promise.all([
         client.from("training_exercises").select("*").in("training_session_id", nextSessions.map((item) => item.id)).order("exercise_order"),
-        client.from("attendance").select("training_session_id, registration_id, status").in("training_session_id", nextSessions.map((item) => item.id)),
+        client.from("attendance").select("training_session_id, registration_id, status, note, marked_by").in("training_session_id", nextSessions.map((item) => item.id)),
       ]);
       if (exerciseResult.error || attendanceResult.error) {
         setModuleError("Não foi possível carregar exercícios ou assiduidade. Confirma as permissões no Supabase.");
@@ -405,6 +405,14 @@ export default function TrainingPlanningView({
     await loadAll();
     onCreated();
   }
+
+  const refreshSessionAttendance = useCallback(async (sessionId: string) => {
+    const { data, error } = await client.from("attendance")
+      .select("training_session_id, registration_id, status, note, marked_by").eq("training_session_id", sessionId);
+    if (!error && data) setAttendance(current => [
+      ...current.filter(item => item.training_session_id !== sessionId), ...(data as Attendance[]),
+    ]);
+  }, [client]);
 
   async function setAttendanceStatus(sessionId: string, registrationId: string, status: string) {
     setAttendanceBusy(registrationId);
@@ -618,7 +626,7 @@ export default function TrainingPlanningView({
             {sessions.length === 0 ? <div className="training-empty"><strong>Começa pelo primeiro treino</strong><p>Cria uma ficha detalhada ou começa por estruturar o plano anual e os microciclos.</p><div><button className="button button-primary" onClick={startNewSession}>＋ Criar ficha</button><button className="button button-secondary" onClick={() => setSection("plan")}>Preparar plano anual</button></div></div> : <>
               <div className="training-filter-row"><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar tema, exercício ou treinador" /><input type="month" value={filterMonth} onChange={(event) => setFilterMonth(event.target.value)} aria-label="Filtrar por mês" /><select value={filterPeriod} onChange={(event) => setFilterPeriod(event.target.value)}><option value="">Todos os períodos</option>{periods.map((item) => <option key={item.id} value={item.id}>{periodLabels[item.period_type]} · {item.title}</option>)}</select><select value={filterMicro} onChange={(event) => setFilterMicro(event.target.value)}><option value="">Todos os microciclos</option>{microcycles.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><select value={filterCoach} onChange={(event) => setFilterCoach(event.target.value)}><option value="">Todos os treinadores</option>{coaches.map((item) => <option key={item}>{item}</option>)}</select></div>
               <div className="training-bulk-row"><label><input type="checkbox" checked={filteredSessions.length > 0 && filteredSessions.every((item) => selectedPrint.includes(item.id))} onChange={(event) => setSelectedPrint(event.target.checked ? Array.from(new Set([...selectedPrint, ...filteredSessions.map((item) => item.id)])) : selectedPrint.filter((id) => !filteredSessions.some((item) => item.id === id)))} /> Selecionar sessões visíveis</label><button className="button button-secondary button-small" disabled={selectedPrint.length === 0} onClick={() => printSessions(selectedPrint)}>Exportar selecionadas ({selectedPrint.length})</button></div>
-              <div className="training-session-list">{filteredSessions.map((session) => <SessionCard key={session.id} client={client} session={session} exercises={exercises[session.id] ?? []} microcycle={microcycles.find((item) => item.id === session.microcycle_id)} attendance={attendance.filter((item) => item.training_session_id === session.id)} registrations={registrations} onEdit={() => editSession(session)} onDuplicate={() => duplicateSession(session)} onPrint={() => printSessions([session.id])} onExecution={() => setExecutionSession(session)} onAttendance={setAttendanceStatus} busyRegistration={attendanceBusy} canManage={profile.role === "admin" || profile.role === "coach" || profile.role === "coordinator"} />)}</div>
+              <div className="training-session-list">{filteredSessions.map((session) => <SessionCard key={session.id} client={client} session={session} exercises={exercises[session.id] ?? []} microcycle={microcycles.find((item) => item.id === session.microcycle_id)} attendance={attendance.filter((item) => item.training_session_id === session.id)} registrations={registrations} onEdit={() => editSession(session)} onDuplicate={() => duplicateSession(session)} onPrint={() => printSessions([session.id])} onExecution={() => setExecutionSession(session)} onRefreshAttendance={refreshSessionAttendance} onAttendance={setAttendanceStatus} busyRegistration={attendanceBusy} canManage={profile.role === "admin" || profile.role === "coach" || profile.role === "coordinator"} />)}</div>
               {filteredSessions.length === 0 && <p className="training-empty-inline">Não há fichas que correspondam a estes filtros.</p>}
             </>}
           </section>
@@ -696,25 +704,33 @@ function ExerciseEditor({ exercise, index, onChange, onRemove, canRemove }: {
   </article>;
 }
 
-function SessionCard({ client, session, exercises, microcycle, attendance, registrations, onEdit, onDuplicate, onPrint, onExecution, onAttendance, busyRegistration, canManage }: {
+function SessionCard({ client, session, exercises, microcycle, attendance, registrations, onEdit, onDuplicate, onPrint, onExecution, onRefreshAttendance, onAttendance, busyRegistration, canManage }: {
   client: SupabaseClient<any>;
   session: Session; exercises: Exercise[]; microcycle?: Microcycle; attendance: Attendance[]; registrations: Registration[];
   onEdit: () => void; onDuplicate: () => void; onPrint: () => void; onExecution: () => void;
+  onRefreshAttendance: (sessionId: string) => Promise<void>;
   onAttendance: (sessionId: string, registrationId: string, status: string) => void;
   busyRegistration: string; canManage: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [rsvpOpen, setRsvpOpen] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    void onRefreshAttendance(session.id);
+    const interval = window.setInterval(() => void onRefreshAttendance(session.id), 15000);
+    return () => window.clearInterval(interval);
+  }, [expanded, session.id, onRefreshAttendance]);
   const attendanceMap = Object.fromEntries(attendance.map((item) => [item.registration_id, item.status]));
+  const communicated = Object.fromEntries(attendance.filter(item => item.marked_by === null).map(item => [item.registration_id, item]));
   const present = attendance.filter((item) => item.status === "present").length;
   const marked = attendance.filter((item) => item.status !== "pending").length;
   const plannedExerciseMinutes = exercises.reduce((sum, item) => sum + (Number(item.duration_minutes) || 0), 0);
   const actualExerciseMinutes = exercises.reduce((sum, item) => sum + (Number(item.actual_duration_minutes) || 0), 0);
   return <article className="training-session-card">
-    <div className="training-session-card-top"><div className="training-session-date"><strong>{new Date(session.starts_at).toLocaleDateString("pt-PT", { day: "2-digit" })}</strong><small>{new Date(session.starts_at).toLocaleDateString("pt-PT", { month: "short" })}</small></div><div className="training-session-main"><div className="training-session-kicker">{session.session_number ? `Sessão n.º ${session.session_number} · ` : ""}{displayTime(session.starts_at)} · {session.duration_total_minutes ?? "—"} min</div><h3>{session.title}</h3><p>{session.primary_coach || "Treinador por indicar"}{session.assistant_coach ? ` · Adjunto ${session.assistant_coach}` : ""}{session.venue ? ` · ${session.venue}` : ""}</p><div className="training-tags">{microcycle && <span>{microcycle.title}</span>}{session.team_variant && <span>Equipa {session.team_variant}</span>}<span>{exercises.length} {exercises.length === 1 ? "exercício" : "exercícios"}</span><span>{present}/{registrations.length} presentes</span>{session.execution_recorded_at && <span>Execução registada · {actualExerciseMinutes}/{plannedExerciseMinutes} min</span>}</div></div><div className="training-session-actions"><button className="button button-secondary button-small" onClick={() => setExpanded(!expanded)}>{expanded ? "Fechar assiduidade" : "Registar presenças"}</button>{canManage && <button className="button button-secondary button-small" onClick={() => setRsvpOpen(true)}>Partilhar presenças</button>}{canManage && <button className="button button-secondary button-small" onClick={onExecution}>Registar execução</button>}{canManage && <button className="button button-secondary button-small" onClick={onEdit}>Editar</button>}<button className="button button-secondary button-small" onClick={onDuplicate}>Duplicar</button><button className="button button-secondary button-small" onClick={onPrint}>PDF</button></div></div>
+    <div className="training-session-card-top"><div className="training-session-date"><strong>{new Date(session.starts_at).toLocaleDateString("pt-PT", { day: "2-digit" })}</strong><small>{new Date(session.starts_at).toLocaleDateString("pt-PT", { month: "short" })}</small></div><div className="training-session-main"><div className="training-session-kicker">{session.session_number ? `Sessão n.º ${session.session_number} · ` : ""}{displayTime(session.starts_at)} · {session.duration_total_minutes ?? "—"} min</div><h3>{session.title}</h3><p>{session.primary_coach || "Treinador por indicar"}{session.assistant_coach ? ` · Adjunto ${session.assistant_coach}` : ""}{session.venue ? ` · ${session.venue}` : ""}</p><div className="training-tags">{microcycle && <span>{microcycle.title}</span>}{session.team_variant && <span>Equipa {session.team_variant}</span>}<span>{exercises.length} {exercises.length === 1 ? "exercício" : "exercícios"}</span><span>{present}/{registrations.length} presentes</span>{session.execution_recorded_at && <span>Execução registada · {actualExerciseMinutes}/{plannedExerciseMinutes} min</span>}</div></div><div className="training-session-actions"><button className="button button-secondary button-small" onClick={() => { if (!expanded) void onRefreshAttendance(session.id); setExpanded(!expanded); }}>{expanded ? "Fechar assiduidade" : "Registar presenças"}</button>{canManage && <button className="button button-secondary button-small" onClick={() => setRsvpOpen(true)}>Partilhar presenças</button>}{canManage && <button className="button button-secondary button-small" onClick={onExecution}>Registar execução</button>}{canManage && <button className="button button-secondary button-small" onClick={onEdit}>Editar</button>}<button className="button button-secondary button-small" onClick={onDuplicate}>Duplicar</button><button className="button button-secondary button-small" onClick={onPrint}>PDF</button></div></div>
     <div className="training-objective-strip"><span><small>Técnico-tático</small><strong>{session.technical_tactical_objective || "Por definir"}</strong></span><span><small>Físico</small><strong>{session.physical_objective || "Por definir"}</strong></span><span><small>Psicossocial</small><strong>{session.psychosocial_objective || "Por definir"}</strong></span></div>
-    {rsvpOpen && <TrainingRsvpManager client={client} sessionId={session.id} onClose={() => setRsvpOpen(false)} />}
-    {expanded && <ActionDialog label="Registar presenças" onClose={() => setExpanded(false)}><div className="training-attendance-panel"><div className="training-attendance-heading"><div><strong>Assiduidade</strong><small>{marked} de {registrations.length} estados marcados · {present} presenças</small></div><span>{registrations.length ? Math.round((present / registrations.length) * 100) : 0}%</span></div>{registrations.length ? <div className="training-attendance-grid">{registrations.map((player) => <label key={player.id}><span>{player.shirt_number ? `#${player.shirt_number} · ` : ""}{player.athlete?.full_name ?? "Atleta"}</span><select value={attendanceMap[player.id] ?? "pending"} disabled={busyRegistration === player.id} onChange={(event) => onAttendance(session.id, player.id, event.target.value)}><option value="pending">Por marcar</option>{attendanceStates.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}</div> : <p className="training-empty-inline">Adiciona atletas ao plantel para registar a assiduidade.</p>}</div></ActionDialog>}
+    {rsvpOpen && <TrainingRsvpManager client={client} sessionId={session.id} onClose={() => { setRsvpOpen(false); void onRefreshAttendance(session.id); }} />}
+    {expanded && <ActionDialog label="Registar presenças" onClose={() => setExpanded(false)}><div className="training-attendance-panel"><div className="training-attendance-heading"><div><strong>Assiduidade</strong><small>{marked} de {registrations.length} estados marcados · {present} presenças</small></div><span>{registrations.length ? Math.round((present / registrations.length) * 100) : 0}%</span></div>{registrations.length ? <div className="training-attendance-grid">{registrations.map((player) => <label key={player.id}><span>{player.shirt_number ? `#${player.shirt_number} · ` : ""}{player.athlete?.full_name ?? "Atleta"}{communicated[player.id] && <small className="training-rsvp-note">{communicated[player.id].status === "present" ? "Presença confirmada por mensagem" : communicated[player.id].note || "Resposta por mensagem"}</small>}</span><select value={attendanceMap[player.id] ?? "pending"} disabled={busyRegistration === player.id} onChange={(event) => onAttendance(session.id, player.id, event.target.value)}><option value="pending">Por marcar</option>{attendanceStates.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}</div> : <p className="training-empty-inline">Adiciona atletas ao plantel para registar a assiduidade.</p>}</div></ActionDialog>}
   </article>;
 }
 
