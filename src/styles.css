@@ -1921,3 +1921,50 @@ select option { color: #eee; background: #1b1b1b; }
   .squad-summary > div { padding: 8px; }
   .squad-summary small { font-size: 11px; }
 }
+
+/* Coach home */
+.coach-dashboard { display: grid; gap: clamp(20px, 2.5vw, 36px); max-width: 1440px; margin-inline: auto; min-width: 0; }
+.coach-hero { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: clamp(24px, 3.5vw, 54px); border: 1px solid #383838; border-radius: 20px; background: radial-gradient(ellipse at 92% 10%, #303030 0%, transparent 50%), linear-gradient(120deg,#1c1c1c,#111); }
+.coach-hero::before { content: ""; position: absolute; inset: 0 0 0 45%; pointer-events: none; background: repeating-linear-gradient(130deg,transparent 0 18px,rgba(255,255,255,.035) 18px 20px); mask-image: linear-gradient(to right,transparent,#000); }
+.coach-hero-copy, .coach-refresh { position: relative; z-index: 1; }
+.coach-kicker { margin: 0; color: #aaa; font-family: inherit; text-transform: uppercase; font-weight: 700; font-size: 11px; letter-spacing: .14em; }
+.coach-live-dot { display: inline-block; width: 7px; height: 7px; background: #eee; border-radius: 50%; margin-right: 5px; box-shadow: 0 0 0 4px #ffffff16; }
+.coach-hero h1 { margin: 9px 0 4px; font-size: clamp(38px, 4.7vw, 70px); line-height: 1; letter-spacing: -.055em; color: #f5f5f5; }
+.coach-hero-copy > p:last-child { color: #bcbcbc; margin: 10px 0 0; font-size: clamp(14px, 1.3vw, 19px); }
+.coach-refresh { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #555; color: #eee; background: #242424; border-radius: 10px; padding: 10px 14px; cursor: pointer; font-weight: 650; }
+.coach-refresh svg { width: 17px; height: 17px; }
+.coach-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
+.coach-section-heading h2 { margin: 5px 0 0; font-size: clamp(21px, 2vw, 29px); letter-spacing: -.035em; }
+.coach-next-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.coach-tile { display: grid; gap: 10px; align-content: start; padding: clamp(18px, 2.2vw, 30px); border: 1px solid #353535; border-radius: 16px; background: linear-gradient(145deg,#1c1c1c,#141414); min-width: 0; }
+.coach-tile h3 { margin: 0; color: #f1f1f1; font-size: clamp(21px, 2vw, 28px); letter-spacing: -.035em; }
+.coach-tile p { margin: 0; }
+.coach-tile-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+.coach-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #303030; color: #eee; }
+.coach-tag { border: 1px solid #494949; border-radius: 100px; color: #bbb; padding: 4px 10px; font-size: 11px; font-weight: 700; }
+.coach-muted { color: #aaa; font-size: 14px; line-height: 1.5; }
+.coach-tile-action, .coach-link { border: 0; background: transparent; color: #eee; cursor: pointer; font-weight: 700; text-align: left; }
+.coach-tile-action { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #383838; margin-top: 8px; padding: 14px 0 0; width: 100%; }
+.coach-link { padding: 5px 0; white-space: nowrap; font-size: 13px; }
+.coach-link span, .coach-tile-action span { color: #aaa; }
+.coach-shortcuts { display: grid; gap: 14px; }
+.coach-shortcut-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+.coach-shortcut-grid button { display: flex; align-items: center; gap: 10px; padding: 15px; border: 1px solid #383838; border-radius: 12px; background: #1a1a1a; color: #eee; cursor: pointer; text-align: left; font-weight: 650; min-width: 0; }
+.coach-shortcut-grid svg { color: #bdbdbd; flex: 0 0 auto; }
+.coach-shortcut-grid b { margin-left: auto; color: #aaa; }
+.coach-count-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+.coach-count { background: #242424; }
+.coach-empty-note { padding: 20px; border: 1px solid #444; border-radius: 12px; color: #bbb; }
+.coach-dashboard button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (hover:hover) {
+  .coach-refresh:hover, .coach-shortcut-grid button:hover { background: #303030; border-color: #666; }
+  .coach-link:hover, .coach-tile-action:hover { color: #fff; }
+}
+@media (max-width: 720px) {
+  .coach-hero { align-items: flex-start; flex-direction: column; border-radius: 15px; }
+  .coach-next-grid { grid-template-columns: 1fr; gap: 10px; }
+  .coach-shortcut-grid, .coach-count-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .coach-shortcut-grid button { padding: 11px; font-size: 13px; }
+  .coach-shortcut-grid b { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .coach-dashboard * { animation: none !important; transition: none !important; } }
