@@ -1997,3 +1997,28 @@ select option { color: #eee; background: #1b1b1b; }
 
 .coach-dashboard .coach-stats { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
 .coach-dashboard .coach-stats .stat-card:first-child { grid-column: auto; }
+
+/* Shared mobile spacing and controls */
+@media (max-width: 720px) {
+  .page-content { padding-inline: 16px; }
+  .page-stack, .page-stack.coach-dashboard { gap: 20px; }
+  .page-title-row, .welcome-row { gap: 14px; align-items: flex-start; }
+  .page-stack .panel { min-width: 0; }
+  .page-stack .form-panel, .page-stack .roster-panel, .page-stack .agenda-panel,
+  .page-stack .games-panel, .page-stack .match-events-panel, .page-stack .match-squad-panel,
+  .page-stack .match-notes-panel, .page-stack .next-event-panel, .page-stack .quick-actions-panel {
+    padding: 16px;
+  }
+  .panel-heading, .roster-toolbar, .agenda-toolbar { gap: 12px; flex-wrap: wrap; }
+  .home-columns, .stats-grid { gap: 12px; }
+  .stat-card { min-height: 108px; padding: 14px; }
+  .button, .button-small { min-height: 44px; padding: 8px 14px; font-size: 12px; line-height: 1.3; }
+  .form-grid { gap: 14px; }
+  .form-grid label, .event-entry label, .login-card label { font-size: 13px; }
+  .form-grid input, .form-grid select, .form-grid textarea, .login-card input { font-size: 16px; min-height: 44px; }
+  .action-dialog { max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .action-dialog-surface { padding: 18px; }
+  .segmented-control { flex-wrap: wrap; gap: 6px; }
+  .segmented-control button { min-height: 40px; }
+  .bottom-nav-item small { white-space: normal; text-align: center; line-height: 1.15; }
+}
