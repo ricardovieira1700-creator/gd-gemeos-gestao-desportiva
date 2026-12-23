@@ -1968,3 +1968,15 @@ select option { color: #eee; background: #1b1b1b; }
   .coach-shortcut-grid b { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .coach-dashboard * { animation: none !important; transition: none !important; } }
+
+/* Coach dashboard uses the same visual components as the direction dashboard. */
+.coach-dashboard { display: grid; gap: inherit; max-width: none; margin: 0; }
+.coach-dashboard .welcome-row { border-radius: 0; background: none; }
+.coach-dashboard .coach-shortcuts { display: grid; gap: 16px; }
+.coach-dashboard .coach-shortcut-grid button { border-radius: 6px; background: #191919; }
+.coach-dashboard .coach-count-grid { margin: 14px 0; }
+.coach-dashboard .coach-count { border-radius: 6px; background: #202020; }
+.coach-dashboard .stat-card small { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .coach-dashboard .coach-shortcut-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
