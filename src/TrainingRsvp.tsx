@@ -38,6 +38,7 @@ export function TrainingRsvpManager({ client, sessionId, onClose }: {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(true);
   const [confirmRotate, setConfirmRotate] = useState(false);
+  const [filter, setFilter] = useState<Status | "pending" | "all">("all");
 
   useEffect(() => {
     let active = true;
@@ -85,19 +86,24 @@ export function TrainingRsvpManager({ client, sessionId, onClose }: {
           <button className="button button-primary" onClick={() => void copy(link)}>Copiar ligação</button>
           <a className="button button-secondary" href={`https://wa.me/?text=${encodeURIComponent("Confirma a tua presença no treino: " + link + " · Indica o teu nome completo para responderes.")}`} target="_blank" rel="noreferrer">Partilhar no WhatsApp</a>
         </div>
-        <div className="rsvp-counts">
-          {[["Confirmados", count("confirmed")], ["Ausentes", count("absent")], ["Em dúvida", count("maybe")], ["Sem resposta", count(null)]].map(([label, total]) =>
-            <div key={label}><strong>{total}</strong><small>{label}</small></div>)}
+        <div className="rsvp-counts" aria-label="Filtrar respostas">
+          {([["confirmed", "Confirmados"], ["absent", "Ausentes"], ["maybe", "Em dúvida"], ["pending", "Sem resposta"]] as const).map(([key, label]) =>
+            <button type="button" className="rsvp-count-button" key={key} aria-pressed={filter === key}
+              onClick={() => setFilter(filter === key ? "all" : key)}>
+              <strong>{count(key === "pending" ? null : key)}</strong><small>{label}</small>
+            </button>)}
         </div>
-        <h3>Respostas do plantel</h3>
-        <p className="muted">As respostas pelo grupo são autodeclaradas. Para uma confirmação individual, envia a ligação pessoal em privado.</p>
-        <div className="rsvp-members">{data.members.map(member => <div key={member.registration_id}>
-          <span><strong>{member.number ? `#${member.number} · ` : ""}{member.name}</strong><small>{choices.find(c => c.value === member.status)?.label ?? "Sem resposta"}{member.self_reported ? " · pelo grupo" : ""}</small></span>
-          <button className="button button-secondary button-small" onClick={() => void copy(shareUrl(data.token, member.code))}>Copiar ligação pessoal</button>
+        <div className="rsvp-list-heading">
+          <h3>{filter === "all" ? "Respostas do plantel" : ({ confirmed: "Jogadores confirmados", absent: "Jogadores ausentes", maybe: "Jogadores em dúvida", pending: "Sem resposta" })[filter]}</h3>
+          {filter !== "all" && <button type="button" className="text-button" onClick={() => setFilter("all")}>Ver todos</button>}
+        </div>
+        <p className="muted">Seleciona um contador para ver os respetivos jogadores. As respostas são dadas através da ligação do grupo.</p>
+        <div className="rsvp-members">{data.members.filter(member => filter === "all" || (filter === "pending" ? member.status === null : member.status === filter)).map(member => <div key={member.registration_id}>
+          <span><strong>{member.number ? `#${member.number} · ` : ""}{member.name}</strong><small>{choices.find(c => c.value === member.status)?.label ?? "Sem resposta"}</small></span>
         </div>)}</div>
-        {!data.members.length && <p>Não existem jogadores ativos nesta equipa.</p>}
+        {!data.members.filter(member => filter === "all" || (filter === "pending" ? member.status === null : member.status === filter)).length && <p>Sem jogadores neste estado.</p>}
         {confirmRotate ? <div className="rsvp-actions"><span>A ligação antiga deixará de funcionar.</span><button className="button button-secondary" disabled={busy} onClick={() => void rotate()}>Confirmar renovação</button><button className="text-button" onClick={() => setConfirmRotate(false)}>Cancelar</button></div>
-          : <button className="text-button" onClick={() => setConfirmRotate(true)}>Renovar ligações</button>}
+          : <button className="text-button" onClick={() => setConfirmRotate(true)}>Renovar ligação do grupo</button>}
       </>}
       {message && <p role="status" className="toast-banner">{message}</p>}
     </div>
