@@ -24,6 +24,7 @@ import { createPortal } from "react-dom";
 import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
+import CoachDashboard from "./CoachDashboard";
 import ClubCalendarView from "./ClubCalendarView";
 import MarketingView from "./MarketingView";
 import ActionDialog from "./ActionDialog";
@@ -201,7 +202,7 @@ function cacheMatchData(matchId: string, events: MatchEventRecord[], squad: Squa
 }
 
 type TabId = "home" | "plantel" | "agenda" | "treinos" | "jogos" | "evolucao" | "clube" | "staff" | "calendario" | "marketing";
-type TrainingRequest = { sessionId?: string; startsAt?: string };
+type TrainingRequest = { sessionId?: string; startsAt?: string; action?: "details" | "confirmations" };
 
 const tabs: { id: TabId; label: string; icon: string }[] = [
   { id: "home", label: "Início", icon: "⌂" },
@@ -851,7 +852,16 @@ function ClubApp({
                   setTab(destination);
                 }} />
               )}
-              {tab === "home" && profile.role !== "admin" && (
+              {tab === "home" && profile.role === "coach" && (
+                <CoachDashboard client={client} name={profile.full_name} teams={teamSeasons} areas={areas} onNavigate={(destination, teamId, eventId) => {
+                  if (!visibleTabs.some(item => item.id === destination)) return;
+                  if (teamId && teamId !== teamSeason.id) onTeamSeasonChange(teamId);
+                  if (destination === "treinos" && eventId) setTrainingRequest({ sessionId: eventId, action: "confirmations" });
+                  if (destination === "jogos" && eventId) setMatchRequest(eventId);
+                  setTab(destination);
+                }} />
+              )}
+              {tab === "home" && profile.role !== "admin" && profile.role !== "coach" && (
                 <HomeView
                   profile={profile}
                   teamName={teamSeason.teams?.name ?? "Equipa"}
