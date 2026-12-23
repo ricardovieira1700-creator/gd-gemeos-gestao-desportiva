@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import ActionDialog from "./ActionDialog";
 
 type Status = "confirmed" | "absent" | "maybe";
-type Member = { registration_id: string; name: string; number: number | null; code: string; status: Status | null; self_reported: boolean };
+type Member = { registration_id: string; name: string; number: number | null; status: Status | null; absence_reason: string | null };
 type AdminData = { token: string; members: Member[] };
 type PublicData = { title: string; starts_at: string; venue: string | null; team: string; open: boolean };
 const choices: { value: Status; label: string }[] = [
@@ -99,7 +99,7 @@ export function TrainingRsvpManager({ client, sessionId, onClose }: {
         </div>
         <p className="muted">Seleciona um contador para ver os respetivos jogadores. As respostas são dadas através da ligação do grupo.</p>
         <div className="rsvp-members">{data.members.filter(member => filter === "all" || (filter === "pending" ? member.status === null : member.status === filter)).map(member => <div key={member.registration_id}>
-          <span><strong>{member.number ? `#${member.number} · ` : ""}{member.name}</strong><small>{choices.find(c => c.value === member.status)?.label ?? "Sem resposta"}</small></span>
+          <span><strong>{member.number ? `#${member.number} · ` : ""}{member.name}</strong><small>{choices.find(c => c.value === member.status)?.label ?? "Sem resposta"}</small>{member.absence_reason && <small>Motivo: {member.absence_reason}</small>}</span>
         </div>)}</div>
         {!data.members.filter(member => filter === "all" || (filter === "pending" ? member.status === null : member.status === filter)).length && <p>Sem jogadores neste estado.</p>}
         {confirmRotate ? <div className="rsvp-actions"><span>A ligação antiga deixará de funcionar.</span><button className="button button-secondary" disabled={busy} onClick={() => void rotate()}>Confirmar renovação</button><button className="text-button" onClick={() => setConfirmRotate(false)}>Cancelar</button></div>
@@ -110,12 +110,14 @@ export function TrainingRsvpManager({ client, sessionId, onClose }: {
   </ActionDialog>;
 }
 
-export default function TrainingRsvpPage({ client, token, code }: { client: SupabaseClient<any>; token: string; code: string }) {
+export default function TrainingRsvpPage({ client, token }: { client: SupabaseClient<any>; token: string; code: string }) {
   const [data, setData] = useState<PublicData | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
+  const [reason, setReason] = useState("");
+  const [selected, setSelected] = useState<Status | null>(null);
   useEffect(() => {
     let active = true;
     void client.rpc("training_rsvp_public", { p_token: token }).then(result => {
@@ -126,24 +128,33 @@ export default function TrainingRsvpPage({ client, token, code }: { client: Supa
     return () => { active = false; };
   }, [client, token]);
   async function respond(value: Status) {
-    if (!code && name.trim().length < 3) { setError("Indica o teu nome completo."); return; }
+    if (name.trim().length < 3) { setError("Indica o teu nome completo."); return; }
+    if (value === "absent" && !reason.trim()) { setError("Escreve o motivo da ausência."); return; }
     setBusy(true); setError("");
-    const result = code
-      ? await client.rpc("respond_training_rsvp", { p_token: token, p_code: code, p_status: value })
-      : await client.rpc("respond_training_rsvp_group", { p_token: token, p_name: name.trim(), p_status: value });
+    const result = await client.rpc("submit_training_group_rsvp", {
+      p_token: token, p_name: name.trim(), p_status: value, p_reason: value === "absent" ? reason.trim() : null,
+    });
     setBusy(false);
-    if (result.error || !result.data) setError("Não foi possível guardar. Confirma o nome com o treinador ou pede uma ligação pessoal.");
+    if (result.error || !result.data) setError("Não foi possível guardar. Confirma o nome com o treinador e tenta novamente.");
     else setStatus(value);
+  }
+  function choose(value: Status) {
+    setError(""); setSelected(value);
+    if (value !== "absent") void respond(value);
   }
   return <main className="setup-page"><section className="setup-card rsvp-view">
     <img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="GD Gémeos" />
     <p className="eyebrow">GD Gémeos · Treino</p><h1>Confirmar presença</h1>
     {data && <><h2>{data.title}</h2><p>{data.team} · {dateLabel(data.starts_at)}</p>{data.venue && <p>{data.venue}</p>}
       {!data.open ? <p>As confirmações deste treino estão encerradas.</p> : <>
-        {!code && <label>Nome completo<input value={name} maxLength={160} autoComplete="name" onChange={event => setName(event.target.value)} /></label>}
+        <label>Nome completo<input value={name} maxLength={160} autoComplete="name" onChange={event => { setName(event.target.value); setStatus(null); }} /></label>
         <p>Escolhe a tua resposta. Podes alterá-la enquanto o treino estiver aberto.</p>
-        <div className="rsvp-actions">{choices.map(choice => <button key={choice.value} disabled={busy} aria-pressed={status === choice.value}
-          className={status === choice.value ? "button button-primary" : "button button-secondary"} onClick={() => void respond(choice.value)}>{choice.label}</button>)}</div>
+        <div className="rsvp-actions">{choices.map(choice => <button key={choice.value} disabled={busy} aria-pressed={selected === choice.value}
+          className={selected === choice.value ? "button button-primary" : "button button-secondary"} onClick={() => choose(choice.value)}>{choice.label}</button>)}</div>
+        {selected === "absent" && <form className="rsvp-view" onSubmit={event => { event.preventDefault(); void respond("absent"); }}>
+          <label>Motivo da ausência<textarea required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} placeholder="Escreve o motivo" /></label>
+          <button type="submit" className="button button-primary" disabled={busy}>Guardar ausência</button>
+        </form>}
         {status && <p role="status">Resposta guardada.</p>}
       </>}</>}
     {!data && !error && <p role="status">A carregar treino…</p>}
