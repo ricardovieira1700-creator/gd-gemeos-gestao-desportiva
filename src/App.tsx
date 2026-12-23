@@ -25,6 +25,9 @@ import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
 import CoachDashboard from "./CoachDashboard";
+import AthleteMatchHistory from "./AthleteMatchHistory";
+import { canCallPlayer } from "./domain/quick-search.js";
+import StaffQuickTools from "./StaffQuickTools";
 import ClubCalendarView from "./ClubCalendarView";
 import MarketingView from "./MarketingView";
 import ActionDialog from "./ActionDialog";
@@ -700,6 +703,7 @@ function ClubApp({
   const [trainingRequest, setTrainingRequest] = useState<TrainingRequest | null>(null);
   const [fixtureRequest, setFixtureRequest] = useState<Fixture | null>(null);
   const [matchRequest, setMatchRequest] = useState<string | null>(null);
+  const [rosterRequest, setRosterRequest] = useState<string | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [trainings, setTrainings] = useState<TrainingSession[]>([]);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
@@ -841,6 +845,14 @@ function ClubApp({
         </header>
 
         <main className="page-content">
+          <StaffQuickTools client={client} userId={profile.id} teams={teamSeasons} areas={areas} onOpen={(destination, teamId, eventId) => {
+            if (!visibleTabs.some(item => item.id === destination)) return;
+            if (teamId && teamId !== teamSeason.id) onTeamSeasonChange(teamId);
+            if (destination === "plantel" && eventId) setRosterRequest(eventId);
+            if (destination === "jogos" && eventId) setMatchRequest(eventId);
+            if (destination === "treinos" && eventId) setTrainingRequest({ sessionId: eventId, action: "confirmations" });
+            setTab(destination);
+          }} />
           {notice && <div className="notice-banner" role="status">{notice}</div>}
           {loadingData ? (
             <div className="center-inline"><span className="loader" />A carregar os dados…</div>
@@ -874,6 +886,8 @@ function ClubApp({
               )}
               {tab === "plantel" && areas.includes("roster") && (
                 <RosterView
+                  requestedId={rosterRequest}
+                  onRequestHandled={() => setRosterRequest(null)}
                   client={client}
                   profileId={profile.id}
                   teamSeason={teamSeason}
@@ -1247,6 +1261,7 @@ function UpcomingItem({ type, title, date, place }: { type: string; title: strin
 }
 
 function RosterView({
+  requestedId, onRequestHandled,
   client,
   profileId,
   teamSeason,
@@ -1254,6 +1269,8 @@ function RosterView({
   onCreated,
   setNotice,
 }: {
+  requestedId: string | null;
+  onRequestHandled: () => void;
   client: SupabaseClient<any>;
   profileId: string;
   teamSeason: TeamSeason;
@@ -1286,6 +1303,11 @@ function RosterView({
   const [busyEdit, setBusyEdit] = useState(false);
   const [busyRemove, setBusyRemove] = useState(false);
   const [profileTab, setProfileTab] = useState<"profile" | "documents" | "evolution">("profile");
+  useEffect(() => {
+    if (!requestedId) return;
+    const player = registrations.find(item => item.id === requestedId);
+    if (player) { setSelected(player); setEditing(false); setProfileTab("profile"); onRequestHandled(); }
+  }, [requestedId, registrations, onRequestHandled]);
   const [athleteProfile, setAthleteProfile] = useState<AthleteProfileRecord | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
@@ -1644,6 +1666,7 @@ function RosterView({
               </div>}
 
               {profileTab === "evolution" && <div className="athlete-profile-section">
+                <AthleteMatchHistory client={client} registrationId={selected.id} />
                 <div className="athlete-progress-grid">
                   <article><small>Assiduidade</small><strong>{progress.attendanceMarked ? `${Math.round(progress.present / progress.attendanceMarked * 100)}%` : "—"}</strong><span>{progress.present} presenças · {progress.attendanceMarked} registos</span></article>
                   <article><small>Convocatórias</small><strong>{progress.callups}</strong><span>jogos registados</span></article>
@@ -2418,6 +2441,29 @@ function MatchDetail({
     setNotice("Convocatória atualizada.");
   }
 
+  async function callVisiblePlayers() {
+    const query = squadSearch.trim().toLocaleLowerCase("pt-PT");
+    const candidates = registrations.filter(player => !squad.some(entry => entry.registration_id === player.id)
+      && canCallPlayer(player)
+      && (!query || ((player.athlete?.full_name ?? "") + " " + (player.shirt_number ?? "")).toLocaleLowerCase("pt-PT").includes(query)));
+    if (!candidates.length || busy) return;
+    if (!window.confirm("Convocar os " + candidates.length + " atletas disponíveis apresentados?")) return;
+    setBusy(true);
+    try {
+      // Ignore existing rows to preserve roles set concurrently by another staff member.
+      const result = await client.from("match_squad").upsert(candidates.map(player => ({
+        match_id: match.id, registration_id: player.id, squad_role: "called_up", is_captain: false,
+      })), { onConflict: "match_id,registration_id", ignoreDuplicates: true });
+      if (result.error) throw result.error;
+      const refreshed = await client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id);
+      if (refreshed.error) throw refreshed.error;
+      const next = (refreshed.data ?? []) as SquadRecord[];
+      setSquad(next); cacheMatchData(match.id, events, next);
+      setNotice("Convocatória atualizada.");
+    } catch { setNotice("Não foi possível confirmar a gravação. Atualiza a convocatória antes de repetir."); }
+    finally { setBusy(false); }
+  }
+
   async function toggleCaptain(registrationId: string, isCaptain: boolean) {
     const current = squad.find((item) => item.registration_id === registrationId);
     if (!current) return;
@@ -2626,6 +2672,7 @@ function MatchDetail({
                   <button type="button" key={key} aria-pressed={squadFilter === key} onClick={() => setSquadFilter(key)}>{label}</button>)}
               </div>
             </div>
+            <button type="button" className="button button-secondary" disabled={busy || squadFilter === "selected"} onClick={() => void callVisiblePlayers()}>Convocar disponíveis apresentados</button>
             <div className="squad-list">
             {registrations.filter(player => {
               const selected = squad.some(item => item.registration_id === player.id);
