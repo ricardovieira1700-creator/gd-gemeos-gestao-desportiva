@@ -1994,3 +1994,6 @@ select option { color: #eee; background: #1b1b1b; }
   .coach-dashboard .home-columns > .panel,
   .coach-dashboard .coach-shortcuts { padding: 16px; }
 }
+
+.coach-dashboard .coach-stats { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.coach-dashboard .coach-stats .stat-card:first-child { grid-column: auto; }
