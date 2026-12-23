@@ -1890,3 +1890,12 @@ select option { color: #eee; background: #1b1b1b; }
   .tc-heading .tc-actions { width: 100%; }
   .tc-heading .tc-actions .button { flex: 1 1 auto; }
 }
+
+.coach-next-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.coach-event-card { display: grid; gap: 10px; align-content: start; padding: clamp(16px, 2vw, 24px); }
+.coach-event-card h2, .coach-event-card p { margin: 0; }
+.coach-event-card > strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+.coach-event-card > .button { justify-self: start; }
+.coach-count { flex: 1 1 100px; padding: .8rem; border: 1px solid #444; border-radius: 8px; }
+.coach-count strong, .coach-count small { display: block; }
+.coach-count strong { font-size: 1.5rem; }
