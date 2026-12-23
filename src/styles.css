@@ -1980,3 +1980,17 @@ select option { color: #eee; background: #1b1b1b; }
 @media (max-width: 720px) {
   .coach-dashboard .coach-shortcut-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+/* Keep coach sections clearly separated at every screen size. */
+.page-stack.coach-dashboard { gap: clamp(24px, 2.4vw, 40px); }
+.coach-dashboard .home-columns { gap: clamp(16px, 1.8vw, 28px); }
+.coach-dashboard .home-columns > .panel,
+.coach-dashboard .coach-shortcuts { padding: clamp(18px, 2vw, 30px); }
+.coach-dashboard .coach-shortcuts { gap: 20px; }
+.coach-dashboard .coach-count-grid { gap: 10px; }
+.coach-dashboard .coach-shortcut-grid { gap: 12px; }
+@media (max-width: 720px) {
+  .page-stack.coach-dashboard { gap: 20px; }
+  .coach-dashboard .home-columns > .panel,
+  .coach-dashboard .coach-shortcuts { padding: 16px; }
+}
