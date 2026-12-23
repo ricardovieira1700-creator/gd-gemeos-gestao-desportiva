@@ -80,7 +80,6 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
     {loading ? <div className="center-inline"><span className="loader" /> A carregar painel…</div> : !teams.length ?
       <p className="muted">Ainda não tens equipas atribuídas. A direção pode associá-las à tua conta.</p> : <>
       <section className="stats-grid coach-stats">
-        <article className="stat-card"><div className="stat-card-top">Equipas atribuídas</div><strong>{teams.length}</strong><small>Equipas disponíveis</small></article>
         {allowed("training") && <article className="stat-card"><div className="stat-card-top">Próximo treino</div><strong>{training ? new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "short" }).format(new Date(training.starts_at)) : "—"}</strong><small>{training ? teamName(training.team_season_id) + " · " + dateTime(training.starts_at) : "Sem treino marcado"}</small></article>}
         {allowed("matches") && <article className="stat-card"><div className="stat-card-top">Próximo jogo</div><strong>{match ? new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "short" }).format(new Date(match.kickoff_at)) : "—"}</strong><small>{match ? "vs. " + match.opponent : "Sem jogo marcado"}</small></article>}
       </section>
