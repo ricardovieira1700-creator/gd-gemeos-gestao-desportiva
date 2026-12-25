@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import DashboardIcon from "./DashboardIcon";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
@@ -91,27 +92,27 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
   return <div className="page-stack direction-dashboard">
     <section className="welcome-row">
       <div><p className="eyebrow">Direção · {season || "Clube"}</p><h1>Visão do clube</h1><p className="muted">O estado desportivo, financeiro e administrativo num só lugar.</p></div>
-      <button className="button button-secondary" disabled={loading} onClick={() => setRevision(v => v + 1)}>Atualizar</button>
+      <button className="button button-secondary dashboard-refresh" disabled={loading} onClick={() => setRevision(v => v + 1)}><DashboardIcon name="refresh" /> Atualizar</button>
     </section>
     {error && <div className="form-error" role="alert">{error} Os indicadores podem estar incompletos.</div>}
     {loading ? <div className="center-inline"><span className="loader" />A carregar o painel…</div> : summary && data && <>
       <section className="stats-grid direction-stats">
-        <article className="stat-card"><div className="stat-card-top">Equipas</div><strong>{teams.length}</strong><small>Equipas e épocas disponíveis</small></article>
-        <article className="stat-card"><div className="stat-card-top">Atletas</div><strong>{error ? "—" : summary.athletes}</strong><small>Atletas únicos com inscrição ativa</small></article>
-        <article className="stat-card"><div className="stat-card-top">Por receber em atraso</div><strong>{error ? "—" : money(summary.overdueAmount)}</strong><small>{error ? "Dados incompletos" : summary.overdue.length + " quotas em atraso"}</small></article>
+        <article className="stat-card"><div className="stat-card-top">Equipas<span className="dashboard-icon"><DashboardIcon name="teams" /></span></div><strong>{teams.length}</strong><small>Equipas e épocas disponíveis</small></article>
+        <article className="stat-card"><div className="stat-card-top">Atletas<span className="dashboard-icon"><DashboardIcon name="athletes" /></span></div><strong>{error ? "—" : summary.athletes}</strong><small>Atletas únicos com inscrição ativa</small></article>
+        <article className="stat-card"><div className="stat-card-top">Por receber em atraso<span className="dashboard-icon"><DashboardIcon name="finance" /></span></div><strong>{error ? "—" : money(summary.overdueAmount)}</strong><small>{error ? "Dados incompletos" : summary.overdue.length + " quotas em atraso"}</small></article>
       </section>
       <div className="home-columns">
-        <section className="panel next-event-panel"><div className="panel-heading"><div><p className="eyebrow">Próximos 7 dias</p><h2>Agenda do clube</h2></div></div>
+        <section className="panel next-event-panel dashboard-agenda"><div className="panel-heading"><div><p className="eyebrow">Próximos 7 dias</p><h2>Agenda do clube</h2></div></div>
           {data.events.length ? <div className="upcoming-list">{data.events.map(e => <button className="direction-row" key={e.id} onClick={() => onNavigate("agenda", e.team_season_id)}><span><b>{e.title}</b><small>{teamName(e.team_season_id)} · {dateLabel(e.date)}</small></span><span>→</span></button>)}</div> : <p className="muted">Sem eventos disponíveis neste período.</p>}
         </section>
-        <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Atenção</p><h2>Alertas</h2></div></div>
+        <section className="panel dashboard-alerts"><div className="panel-heading"><div><p className="eyebrow">Atenção</p><h2>Alertas</h2></div></div>
           <div className="upcoming-list">
             <button className="direction-row" onClick={() => onNavigate("clube")}><span><b>{error ? "—" : summary.overdue.length} quotas em atraso</b><small>Consultar gestão financeira</small></span><span>→</span></button>
             <div className="direction-row"><span><b>{error ? "—" : summary.expiring.length} inscrições com prazo a verificar</b><small>Exames ou inscrições vencidos ou a vencer em 30 dias</small></span></div>
           </div>
         </section>
       </div>
-      <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Financeiro · todos os registos</p><h2>Resumo financeiro</h2></div><button className="text-button" onClick={() => onNavigate("clube")}>Abrir clube →</button></div>
+      <section className="panel dashboard-finance"><div className="panel-heading"><div><p className="eyebrow">Financeiro · todos os registos</p><h2>Resumo financeiro</h2></div><button className="text-button" onClick={() => onNavigate("clube")}>Abrir clube →</button></div>
         <div className="direction-finance"><div><small>Recebido</small><strong>{error ? "—" : money(summary.received)}</strong></div><div><small>Despesas pagas</small><strong>{error ? "—" : money(summary.spent)}</strong></div></div>
       </section>
       <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Por equipa</p><h2>Equipas do clube</h2></div></div>
