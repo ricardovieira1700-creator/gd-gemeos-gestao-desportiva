@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import DashboardIcon from "./DashboardIcon";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUpcomingMatch } from "./domain/upcoming-matches";
 
@@ -74,17 +75,17 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
     <section className="welcome-row">
       <div><p className="eyebrow">Treinador · {teams.length === 1 ? teams[0].seasons?.name ?? "Época" : "Equipas atribuídas"}</p>
         <h1>Olá, {name.split(/\s+/)[0]}.</h1><p className="muted">O estado desportivo das tuas equipas num só lugar.</p></div>
-      <button className="button button-secondary" disabled={loading} onClick={() => setRevision(v => v + 1)}>Atualizar</button>
+      <button className="button button-secondary dashboard-refresh" disabled={loading} onClick={() => setRevision(v => v + 1)}><DashboardIcon name="refresh" /> Atualizar</button>
     </section>
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <div className="center-inline"><span className="loader" /> A carregar painel…</div> : !teams.length ?
       <p className="muted">Ainda não tens equipas atribuídas. A direção pode associá-las à tua conta.</p> : <>
       <section className="stats-grid coach-stats">
-        {allowed("training") && <article className="stat-card"><div className="stat-card-top">Próximo treino</div><strong>{training ? new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "short" }).format(new Date(training.starts_at)) : "—"}</strong><small>{training ? teamName(training.team_season_id) + " · " + dateTime(training.starts_at) : "Sem treino marcado"}</small></article>}
-        {allowed("matches") && <article className="stat-card"><div className="stat-card-top">Próximo jogo</div><strong>{match ? new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "short" }).format(new Date(match.kickoff_at)) : "—"}</strong><small>{match ? "vs. " + match.opponent : "Sem jogo marcado"}</small></article>}
+        {allowed("training") && <article className="stat-card"><div className="stat-card-top">Próximo treino<span className="dashboard-icon"><DashboardIcon name="training" /></span></div><strong>{training ? new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "short" }).format(new Date(training.starts_at)) : "—"}</strong><small>{training ? teamName(training.team_season_id) + " · " + dateTime(training.starts_at) : "Sem treino marcado"}</small></article>}
+        {allowed("matches") && <article className="stat-card"><div className="stat-card-top">Próximo jogo<span className="dashboard-icon"><DashboardIcon name="match" /></span></div><strong>{match ? new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "short" }).format(new Date(match.kickoff_at)) : "—"}</strong><small>{match ? "vs. " + match.opponent : "Sem jogo marcado"}</small></article>}
       </section>
       <div className="home-columns">
-        <section className="panel next-event-panel">
+        <section className="panel next-event-panel dashboard-agenda">
           <div className="panel-heading"><div><p className="eyebrow">A seguir</p><h2>Agenda da equipa</h2></div>
             {(allowed("training") || allowed("matches")) && <button className="text-button" onClick={() => onNavigate("agenda")}>Ver calendário →</button>}</div>
           {training || match ? <div className="upcoming-list">
