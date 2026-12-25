@@ -91,6 +91,8 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
   const season = [...new Set(teams.map(t => t.seasons?.name).filter(Boolean))].join(" · ");
   return <div className="page-stack direction-dashboard">
     <section className="welcome-row">
+      <img className="dashboard-field" src="/gd-campo-monocromatico.jpg" alt="" aria-hidden="true" />
+      <img className="dashboard-crest" src="/gd-gemeos-logo.png" alt="" aria-hidden="true" />
       <div><p className="eyebrow">Direção · {season || "Clube"}</p><h1>Visão do clube</h1><p className="muted">O estado desportivo, financeiro e administrativo num só lugar.</p></div>
       <button className="button button-secondary dashboard-refresh" disabled={loading} onClick={() => setRevision(v => v + 1)}><DashboardIcon name="refresh" /> Atualizar</button>
     </section>
