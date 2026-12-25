@@ -25,6 +25,7 @@ import UserManagementView from "./UserManagementView";
 import StaffAreaAccessView from "./StaffAreaAccessView";
 import DirectionDashboard from "./DirectionDashboard";
 import CoachDashboard from "./CoachDashboard";
+import NavigationIcon from "./NavigationIcon";
 import AthleteMatchHistory from "./AthleteMatchHistory";
 import { canCallPlayer } from "./domain/quick-search.js";
 import StaffQuickTools from "./StaffQuickTools";
@@ -816,7 +817,7 @@ function ClubApp({
               className={tab === item.id ? "nav-item active" : "nav-item"}
               onClick={() => setTab(item.id)}
             >
-              <span className="nav-icon">{item.icon}</span>{item.label}
+              <span className={"nav-icon nav-color-" + item.id}><NavigationIcon name={item.id} /></span>{item.label}
             </button>
           ))}
         </nav>
@@ -981,13 +982,13 @@ function ClubApp({
       <nav className="bottom-nav" aria-label="Navegação principal">
         {visibleTabs.filter(item => ["home", "plantel", "agenda", "treinos", "jogos"].includes(item.id)).map((item) => (
           <button key={item.id} className={tab === item.id ? "bottom-nav-item active" : "bottom-nav-item"} onClick={() => setTab(item.id)}>
-            <span>{item.icon}</span><small>{item.label}</small>
+            <span className={"nav-color-" + item.id}><NavigationIcon name={item.id} /></span><small>{item.label}</small>
           </button>
         ))}
         {visibleTabs.some(item => !["home", "plantel", "agenda", "treinos", "jogos"].includes(item.id)) &&
           <button type="button" className={!["home", "plantel", "agenda", "treinos", "jogos"].includes(tab) ? "bottom-nav-item active" : "bottom-nav-item"}
             aria-haspopup="dialog" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}>
-            <span>•••</span><small>Mais</small>
+            <span><NavigationIcon name="more" /></span><small>Mais</small>
           </button>}
       </nav>
       {mobileMenuOpen && <ActionDialog label="Mais áreas" onClose={() => setMobileMenuOpen(false)}>
@@ -995,7 +996,7 @@ function ClubApp({
           {visibleTabs.filter(item => !["home", "plantel", "agenda", "treinos", "jogos"].includes(item.id)).map(item =>
             <button type="button" key={item.id} aria-current={tab === item.id ? "page" : undefined}
               onClick={() => { setTab(item.id); setMobileMenuOpen(false); }}>
-              <span aria-hidden="true">{item.icon}</span>{item.label}<span aria-hidden="true">→</span>
+              <span className={"nav-icon nav-color-" + item.id} aria-hidden="true"><NavigationIcon name={item.id} /></span>{item.label}<span aria-hidden="true">→</span>
             </button>)}
         </div>
       </ActionDialog>}
