@@ -2101,3 +2101,69 @@ select option { color: #eee; background: #1b1b1b; }
 @media (prefers-reduced-motion: reduce) {
   .direction-dashboard *, .coach-dashboard * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Soft, compact workspace inspired by the dashboard reference */
+.nav-color-home { --nav-tint: #a9c5ff; }
+.nav-color-plantel { --nav-tint: #b6a6f5; }
+.nav-color-agenda { --nav-tint: #efb58a; }
+.nav-color-treinos { --nav-tint: #83c9bb; }
+.nav-color-jogos { --nav-tint: #e9bd7a; }
+.nav-color-evolucao { --nav-tint: #b39be9; }
+.nav-color-clube { --nav-tint: #8eb6e8; }
+.nav-color-marketing { --nav-tint: #e69cbe; }
+.nav-color-staff { --nav-tint: #9dc8b2; }
+.nav-icon { color: var(--nav-tint, #c4c6ca); flex: 0 0 25px; width: 25px; height: 25px; }
+.nav-icon svg { width: 19px; height: 19px; }
+@media (min-width: 721px) {
+  .app-shell { background: radial-gradient(ellipse at 85% 0%, #272521 0%, transparent 48%), #101011; }
+  .sidebar {
+    inset: 14px auto 14px 14px; width: 218px; padding: 18px 12px 14px;
+    background: linear-gradient(155deg, #292827ed, #1c1c1deb);
+    border: 1px solid #44413d; border-radius: 19px;
+    box-shadow: 0 12px 35px #0005, inset 0 1px 0 #ffffff0c;
+    backdrop-filter: blur(18px);
+  }
+  .main-column { margin-left: 246px; }
+  .brand-lockup { padding: 0 4px 24px; gap: 9px; }
+  .brand-lockup strong { font-family: inherit; font-size: 15px; letter-spacing: -.025em; text-transform: none; }
+  .brand-lockup small { font-size: 11px; }
+  .side-nav { gap: 4px; }
+  .nav-item { min-height: 43px; padding: 8px 11px; border: 1px solid transparent; border-radius: 11px; gap: 10px; font-size: 13px; font-weight: 600; letter-spacing: normal; text-transform: none; color: #bcbab7; }
+  .nav-item.active { background: #ffffff13; border-color: #ffffff19; color: #fff; }
+  .nav-item:hover { background: #ffffff0e; }
+  .topbar { background: #171718d9; border-bottom: 1px solid #33312e; min-height: 64px; }
+}
+.direction-dashboard, .coach-dashboard {
+  --dash-surface: #232322;
+  --dash-border: #393836;
+  --dash-muted: #b0ada8;
+}
+.direction-dashboard .welcome-row, .coach-dashboard .welcome-row {
+  background: linear-gradient(115deg, #302e2b, #222221 65%, #34312c);
+  border-color: #413e39;
+}
+.direction-dashboard .welcome-row::before, .coach-dashboard .welcome-row::before {
+  clip-path: none; width: 38%; opacity: .3;
+  background: radial-gradient(ellipse at right, #d6bc8a50, transparent 70%);
+}
+.direction-dashboard .stat-card, .coach-dashboard .stat-card,
+.direction-dashboard .panel, .coach-dashboard .panel {
+  background: linear-gradient(145deg, #292827, #20201f);
+  border-color: #3a3835; border-radius: 18px;
+  box-shadow: 0 8px 24px #0002, inset 0 1px 0 #ffffff08;
+}
+.dashboard-icon { color: #a9c5ff; background: #a9c5ff19; border-color: #a9c5ff29; border-radius: 12px; }
+.direction-stats .stat-card:nth-child(2) .dashboard-icon { color: #b6a6f5; background: #b6a6f51c; border-color: #b6a6f52b; }
+.direction-stats .stat-card:nth-child(3) .dashboard-icon { color: #e9bd7a; background: #e9bd7a19; border-color: #e9bd7a29; }
+.coach-stats .stat-card:nth-child(1) .dashboard-icon { color: #83c9bb; background: #83c9bb19; border-color: #83c9bb29; }
+.coach-stats .stat-card:nth-child(2) .dashboard-icon { color: #e9bd7a; background: #e9bd7a19; border-color: #e9bd7a29; }
+.direction-dashboard .direction-finance > div, .coach-dashboard .coach-count,
+.coach-dashboard .coach-shortcut-grid button { background: #ffffff08; border-color: #ffffff1a; }
+.dashboard-refresh { background: #ffffff0b; border-color: #ffffff25; color: #f0efed; }
+@media (max-width: 720px) {
+  .bottom-nav { background: #242323f5; border-top-color: #45413c; backdrop-filter: blur(18px); }
+  .bottom-nav-item > span { display: grid; place-items: center; color: var(--nav-tint, #ccc); }
+  .bottom-nav-item.active { background: #ffffff17; color: #fff; }
+  .bottom-nav-item svg { width: 20px; height: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .nav-item, .bottom-nav-item { transition: none; } }
