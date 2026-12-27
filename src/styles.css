@@ -2331,11 +2331,41 @@ body::before { background: #d7d6d1; height: 2px; }
 .cert-preparation-tasks p { margin: 0; color: #aeb5bf; font-size: 13px; line-height: 1.5; }
 .cert-preparation-check { display: flex; align-items: center; gap: 10px; color: #e7ebf0; cursor: pointer; }
 .cert-preparation-check input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: #9abbe1; }
+.cert-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 16px; border-bottom: 1px solid #343941; padding-bottom: 12px; }
+.cert-toolbar > label { display: grid; gap: 6px; color: #bdc4cd; font-size: 12px; font-weight: 650; }
+.cert-navigation { display: flex; gap: 4px; padding: 4px; border: 1px solid #363b42; border-radius: 10px; background: #17191c; }
+.cert-navigation button { border: 1px solid transparent; border-radius: 7px; padding: 0 14px; min-height: 40px; background: transparent; color: #b7bec7; font-size: 14px; font-weight: 650; }
+.cert-navigation button[aria-current] { background: #30343a; border-color: #484e56; color: #fff; }
+.cert-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cert-shortcuts button { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: 5px 10px; padding: 16px; border: 1px solid #363b42; border-radius: 12px; background: #1a1d21; color: #f0f2f4; }
+.cert-shortcuts button span { grid-row: 2; color: #aeb5bf; font-size: 13px; }
+.cert-shortcuts button b { grid-column: 2; grid-row: 1 / 3; align-self: center; color: #a8c6e8; }
+.cert-task-details summary { color: #b6c8dd; cursor: pointer; font-size: 13px; padding: 7px 0; }
+.cert-task-details .cert-evidence-fields { padding: 7px 0; }
+.cert-group > summary { cursor: pointer; list-style: none; }
+.cert-group > summary::before { content: '›'; color: #aab8c8; font-size: 22px; }
+.cert-group[open] > summary::before { transform: rotate(90deg); }
+.cert-group > summary span { margin-left: auto; }
+.cert-criteria-grid { grid-template-columns: 1fr; }
+.cert-criterion { display: block; padding: 0; overflow: hidden; }
+.cert-criterion > summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.cert-criterion > summary::before { content: '›'; color: #aab8c8; font-size: 20px; }
+.cert-criterion[open] > summary::before { transform: rotate(90deg); }
+.cert-criterion-title { flex: 1; font-weight: 650; color: #f0f2f4; overflow-wrap: anywhere; }
+.cert-status { color: #b8c0ca; font-size: 12px; white-space: nowrap; }
+.cert-status-complete { color: #a9d8b7; }
+.cert-status-in_progress { color: #a9caff; }
+.cert-criterion-body { display: grid; gap: 12px; padding: 0 16px 16px; }
 @media (max-width: 900px) {
   .cert-criteria-grid { grid-template-columns: 1fr; }
   .cert-reference { align-items: start; flex-direction: column; }
 }
 @media (max-width: 600px) {
+  .cert-toolbar { align-items: stretch; flex-direction: column; }
+  .cert-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cert-navigation button { padding: 0 5px; font-size: 12px; }
+  .cert-shortcuts { grid-template-columns: 1fr; }
+  .cert-criterion > summary { align-items: start; flex-wrap: wrap; }
   .cert-evidence-fields { grid-template-columns: 1fr; }
   .club-operations { gap: 17px; }
   .club-operations .ops-page-heading { padding-bottom: 14px; }
