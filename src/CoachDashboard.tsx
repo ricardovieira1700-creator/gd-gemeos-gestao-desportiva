@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import DashboardIcon from "./DashboardIcon";
+import ClubPhotoGallery from "./ClubPhotoGallery";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUpcomingMatch } from "./domain/upcoming-matches";
 
@@ -73,7 +74,7 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
   const allowed = (area: string) => areas.includes(area);
   return <div className="page-stack coach-dashboard">
     <section className="welcome-row">
-      <img className="dashboard-field" src="/gd-campo-monocromatico.jpg" alt="" aria-hidden="true" />
+      <img className="dashboard-field" src="/gd-clube-campo.jpg" alt="" aria-hidden="true" />
       <img className="dashboard-crest" src="/gd-gemeos-logo.png" alt="" aria-hidden="true" />
       <div><p className="eyebrow">Treinador · {teams.length === 1 ? teams[0].seasons?.name ?? "Época" : "Equipas atribuídas"}</p>
         <h1>Olá, {name.split(/\s+/)[0]}.</h1><p className="muted">O estado desportivo das tuas equipas num só lugar.</p></div>
@@ -117,6 +118,7 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
         </div>
       </section>
     </>}
+    <ClubPhotoGallery />
   </div>;
 }
 

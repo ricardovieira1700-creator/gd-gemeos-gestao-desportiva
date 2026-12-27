@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import DashboardIcon from "./DashboardIcon";
+import ClubPhotoGallery from "./ClubPhotoGallery";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
@@ -91,7 +92,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
   const season = [...new Set(teams.map(t => t.seasons?.name).filter(Boolean))].join(" · ");
   return <div className="page-stack direction-dashboard">
     <section className="welcome-row">
-      <img className="dashboard-field" src="/gd-campo-monocromatico.jpg" alt="" aria-hidden="true" />
+      <img className="dashboard-field" src="/gd-clube-campo.jpg" alt="" aria-hidden="true" />
       <img className="dashboard-crest" src="/gd-gemeos-logo.png" alt="" aria-hidden="true" />
       <div><p className="eyebrow">Direção · {season || "Clube"}</p><h1>Visão do clube</h1><p className="muted">O estado desportivo, financeiro e administrativo num só lugar.</p></div>
       <button className="button button-secondary dashboard-refresh" disabled={loading} onClick={() => setRevision(v => v + 1)}><DashboardIcon name="refresh" /> Atualizar</button>
@@ -121,5 +122,6 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
         {teams.map(t => <button key={t.id} className="direction-row" onClick={() => onNavigate("plantel", t.id)}><span><b>{teamName(t.id)}</b><small>{t.seasons?.name ?? "Época"} · {error ? "Dados incompletos" : data.registrations.filter(r => r.team_season_id === t.id).length + " inscrições ativas"}</small></span><span>→</span></button>)}
       </section>
     </>}
+    <ClubPhotoGallery />
   </div>;
 }
