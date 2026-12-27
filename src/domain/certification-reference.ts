@@ -30,3 +30,49 @@ export const certificationDocumentChecks = [
   { title: "Planeamento anual de formação complementar", detail: "Artigo 23.º. Verificar o planeamento atualizado." },
   { title: "Declarações de Compromisso", detail: "Artigo 23.º. Confirmar as declarações exigidas no manual aplicável." },
 ];
+
+// Suggested internal preparation tasks. These are not FPF scoring subcriteria.
+export const certificationPreparation = [
+  [
+    ["Plano estratégico", "Reunir o plano com objetivos, responsáveis e calendário de revisão."],
+    ["Orçamento da formação", "Organizar o orçamento da época e os registos de acompanhamento."],
+    ["Revisão do planeamento", "Guardar os registos de aprovação e revisão do plano e orçamento."],
+  ],
+  [
+    ["Organograma e funções", "Identificar responsáveis e guardar a descrição das funções efetivamente exercidas."],
+    ["Manual de acolhimento", "Rever o Manual de Acolhimento e Boas Práticas e guardar a versão atualizada."],
+    ["Declarações de compromisso", "Confirmar quais as declarações exigidas no manual da época e reunir as respostas."],
+  ],
+  [
+    ["Política de recrutamento", "Reunir a política e os procedimentos de recrutamento e angariação."],
+    ["Registos de recrutamento", "Organizar os registos das ações realizadas e a respetiva documentação."],
+  ],
+  [
+    ["Documento Orientador Técnico", "Rever e arquivar a versão atualizada do documento."],
+    ["Dossiers de treino", "Confirmar que os dossiers estão atualizados e organizados por equipa."],
+    ["Plano de transição", "Rever o plano e guardar a versão atualizada."],
+    ["Formação complementar", "Reunir o planeamento anual das ações de formação complementar."],
+  ],
+  [
+    ["Plano da área médica", "Rever o Plano de Atividades da Área Médica com o responsável clínico."],
+    ["Responsável clínico", "Confirmar a designação e o exercício efetivo da função. Evitar anexar dados clínicos individuais."],
+  ],
+  [
+    ["Acompanhamento escolar", "Identificar o responsável e organizar os registos de acompanhamento com acesso restrito."],
+    ["Acompanhamento pessoal e social", "Reunir os planos e registos das ações realizadas, sem expor dados pessoais desnecessários."],
+    ["Praticantes deslocados", "Verificar se existe responsabilidade do clube e, quando aplicável, identificar o responsável."],
+  ],
+  [
+    ["Responsáveis técnicos", "Confirmar as funções, qualificações e documentos dos responsáveis de cada equipa."],
+    ["Acumulação de funções", "Verificar as funções noutras entidades e as exceções do artigo 17.º."],
+    ["Formação dos recursos humanos", "Organizar os comprovativos de formação disponíveis para avaliação."],
+  ],
+  [
+    ["Instalações utilizadas", "Identificar os espaços de treino e jogo e reunir os documentos de utilização disponíveis."],
+    ["Logística e manutenção", "Organizar os registos de utilização, manutenção e material disponível."],
+  ],
+  [
+    ["Percurso desportivo", "Organizar os registos de evolução e transição dos praticantes que possam servir de evidência."],
+    ["Evidências de produtividade", "Confirmar no manual da época quais os resultados e períodos elegíveis e reunir os comprovativos."],
+  ],
+];
