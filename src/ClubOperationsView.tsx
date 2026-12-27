@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
+import { certificationAccess, certificationAreas, certificationSource } from "./domain/certification-reference";
 
 type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
 type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
@@ -17,7 +18,7 @@ type Sponsor = { id: string; company_name: string; contact_name: string | null; 
 type ClubDocument = { id: string; category: string; title: string; file_path: string; file_name: string; file_size_bytes: number; expires_on: string | null; created_at: string };
 type AthleteDocumentAlert = { id: string; registration_id: string; file_name: string; expires_on: string | null };
 type MatchAlert = { id: string; opponent: string; kickoff_at: string; status: string };
-type Criterion = { id: string; season_id: string | null; target_stars: number; category: string; title: string; points: number; mandatory: boolean; status: string; due_on: string | null; notes: string | null };
+type Criterion = { id: string; season_id: string | null; target_stars: number; category: string; title: string; description: string | null; points: number; mandatory: boolean; status: string; due_on: string | null; notes: string | null };
 type CompetitionSource = { id: string; team_season_id: string; provider: string; competition_name: string; official_competition_id: string | null; source_url: string | null; last_imported_at: string | null };
 type Standing = { id: string; source_id: string; team_name: string; position: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; points: number; updated_at: string };
 type Alert = { key: string; title: string; detail: string; date: string; kind: "urgent" | "upcoming" };
@@ -63,7 +64,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   const [athleteDocumentAlerts, setAthleteDocumentAlerts] = useState<AthleteDocumentAlert[]>([]);
   const [matchAlerts, setMatchAlerts] = useState<MatchAlert[]>([]);
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
-  const [certSeasonFilter, setCertSeasonFilter] = useState("");
+  const [certSeasonFilter, setCertSeasonFilter] = useState(() => seasonOptions(teamSeasons)[0]?.id ?? "");
   const teamIds = useMemo(() => teamSeasons.map((item) => item.id), [teamSeasons]);
 
   useEffect(() => {
@@ -87,7 +88,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         client.from("facility_maintenance").select("id, facility_id, description, scheduled_on, status").eq("club_id", clubId).order("scheduled_on", { ascending: false }),
         client.from("club_sponsors").select("id, company_name, contact_name, email, phone, support_type, amount, starts_on, ends_on, status, contract_document_id").eq("club_id", clubId).order("company_name"),
         client.from("club_documents").select("id, category, title, file_path, file_name, file_size_bytes, expires_on, created_at").eq("club_id", clubId).order("created_at", { ascending: false }),
-        client.from("club_certification_criteria").select("id, season_id, target_stars, category, title, points, mandatory, status, due_on, notes").eq("club_id", clubId).order("target_stars").order("category"),
+        client.from("club_certification_criteria").select("id, season_id, target_stars, category, title, description, points, mandatory, status, due_on, notes").eq("club_id", clubId).order("target_stars").order("category"),
         client.from("club_competition_sources").select("id, team_season_id, provider, competition_name, official_competition_id, source_url, last_imported_at").eq("club_id", clubId).order("competition_name"),
         client.from("club_competition_standings").select("id, source_id, team_name, position, played, wins, draws, losses, goals_for, goals_against, points, updated_at").order("position"),
         client.from("membership_dues").select("id, member_id, description, amount, due_date").eq("club_id", clubId),
@@ -254,6 +255,30 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
     const { error } = await client.from("club_certification_criteria").update({ ...values, updated_by: profileId, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) setMessage(error.message); else { setMessage("Controlo de certificação atualizado."); setReload((value) => value + 1); }
   }
+  async function loadCertificationReference() {
+    if (!certSeasonFilter) { setMessage("Seleciona primeiro a época para carregar a referência."); return; }
+    const reference = [
+      ...certificationAreas.map((area, index) => ({
+        target_stars: 3, category: "Área de avaliação", title: `Critério ${index + 1} · ${area.title}`,
+        points: 0, mandatory: false, description: `Máximo de referência: ${area.maximum} pontos. Regista a pontuação obtida após avaliação.`,
+      })),
+      ...certificationAccess.map(item => ({
+        target_stars: item.stars, category: "Acesso", title: item.title,
+        points: 0, mandatory: true, description: item.detail,
+      })),
+    ];
+    const existing = new Set(criteria.filter(item => item.season_id === certSeasonFilter).map(item => item.title));
+    const rows = reference.filter(item => !existing.has(item.title)).map(item => ({
+      ...item, club_id: clubId, season_id: certSeasonFilter, status: "pending", updated_by: profileId,
+    }));
+    if (!rows.length) { setMessage("A referência já está carregada nesta época."); return; }
+    setBusy(true); setMessage("");
+    const { error } = await client.from("club_certification_criteria").insert(rows);
+    setBusy(false);
+    if (error) { setMessage("Não foi possível carregar a referência: " + error.message); return; }
+    setMessage(`${rows.length} itens de referência carregados. Confirma o manual da época antes de avaliar.`);
+    setReload(value => value + 1);
+  }
   async function updateExpensePayment(id: string, method: string) {
     const paid = method !== "pending";
     const { error } = await client.from("club_expenses").update({ paid_at: paid ? today() : null, payment_method: paid ? method : null }).eq("id", id);
@@ -415,11 +440,18 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
       </>}
 
       {section === "certification" && <>
-        <div className="notice-banner">Lista de controlo interna. A FPF atribui 3 estrelas entre 50–79,99 pontos e 4 estrelas entre 80–89,99, além de requisitos mínimos e critérios obrigatórios. Confirma os critérios no <a href="https://www.fpf.pt/DownloadDocument.ashx?id=30971" target="_blank" rel="noreferrer">regulamento oficial da FPF ↗</a>; este painel não certifica o clube automaticamente.</div>
-        <section className="ops-cert-summary">{[3, 4].map((stars) => { const matching = visibleCriteria.filter((item) => item.target_stars <= stars); const mandatoryOk = matching.length > 0 && matching.filter((item) => item.mandatory).every((item) => item.status === "complete"); const score = matching.filter((item) => item.status === "complete").reduce((sum, item) => sum + item.points, 0); return <article className="panel" key={stars}><p className="eyebrow">Objetivo {stars} estrelas</p><strong>{score.toLocaleString("pt-PT", { maximumFractionDigits: 2 })} pts</strong><small>{matching.length === 0 ? "Ainda sem critérios configurados" : mandatoryOk ? "Critérios obrigatórios registados como completos" : "Há critérios obrigatórios por concluir"}</small><span>{matching.filter((item) => item.status === "complete").length} / {matching.length} critérios concluídos</span></article>; })}</section>
-        <div className="ops-cert-filter"><label>Época<select value={certSeasonFilter} onChange={(event) => setCertSeasonFilter(event.target.value)}><option value="">Todas as épocas</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
+        <div className="notice-banner">Referência de futebol masculino 2025/2026. A FPF exige requisitos de acesso, critérios obrigatórios e pontuação. Confirma a edição do manual da época antes de avaliar. <a href={certificationSource} target="_blank" rel="noreferrer">Regulamento FPF ↗</a></div>
+        <section className="panel form-panel">
+          <div className="panel-heading"><div><p className="eyebrow">Preparação da época</p><h2>Carregar referência FPF</h2></div></div>
+          <p className="muted">Adiciona as nove áreas de avaliação e os requisitos de acesso de 3 e 4 estrelas. Os pontos obtidos começam a zero. Os subcritérios obrigatórios dependem do manual da época.</p>
+          <div className="form-grid"><label>Época<select value={certSeasonFilter} onChange={(event) => setCertSeasonFilter(event.target.value)}><option value="">Todas as épocas</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
+          <button className="button button-primary" disabled={busy || !certSeasonFilter} onClick={() => void loadCertificationReference()}>Carregar critérios de referência</button>
+        </section>
+        <section className="ops-cert-summary">{[3, 4].map((stars) => { const matching = visibleCriteria.filter((item) => item.target_stars <= stars && !(stars === 4 && item.category === "Acesso" && item.target_stars === 3 && item.title.startsWith("Quatro equipas"))); const mandatoryOk = matching.some(item => item.mandatory) && matching.filter((item) => item.mandatory).every((item) => item.status === "complete"); const score = matching.filter((item) => item.status !== "not_applicable").reduce((sum, item) => sum + item.points, 0); return <article className="panel" key={stars}><p className="eyebrow">Objetivo {stars} estrelas</p><strong>{score.toLocaleString("pt-PT", { maximumFractionDigits: 2 })} pts</strong><small>{matching.length === 0 ? "Ainda sem critérios configurados" : mandatoryOk ? "Critérios obrigatórios registados como completos" : "Há critérios obrigatórios por concluir"}</small><span>{matching.filter((item) => item.status === "complete").length} / {matching.length} critérios concluídos</span></article>; })}</section>
         <FormDisclosure title="Adicionar critério"><section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Critérios internos</p><h2>Adicionar critério</h2></div></div><form onSubmit={(event) => void addCriterion(event)}><div className="form-grid"><label>Época<select name="season" defaultValue=""><option value="">Sem época</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Objetivo<select name="stars"><option value="3">3 estrelas</option><option value="4">4 estrelas</option></select></label><label>Categoria<input name="category" required maxLength={100} placeholder="Ex.: Recursos humanos" /></label><label>Critério<input name="title" required maxLength={200} /></label><label>Pontos<input name="points" type="number" min="0" max="100" step="0.01" defaultValue="0" /></label><label>Prazo<input name="due" type="date" /></label><label className="field-wide">Descrição<input name="description" maxLength={1000} /></label><label>Evidência<select name="evidence" defaultValue=""><option value="">Sem documento associado</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="checkbox-field"><input name="mandatory" type="checkbox" /> Obrigatório</label></div><button className="button button-primary" disabled={busy}>＋ Adicionar critério</button></form></section></FormDisclosure>
-        <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Acompanhamento</p><h2>Requisitos por época</h2></div></div>{visibleCriteria.length ? <div className="ops-list">{visibleCriteria.map((item) => <article className="ops-list-card" key={item.id}><div className="ops-list-main"><span className="eyebrow">{item.target_stars} estrelas · {item.category}{item.mandatory ? " · Obrigatório" : ""}</span><strong>{item.title}</strong><small>{item.points} pts{item.due_on ? ` · prazo ${formatDate(item.due_on)}` : ""}</small></div><select value={item.status} aria-label={`Estado do critério ${item.title}`} onChange={(event) => void updateCriterion(item.id, { status: event.target.value })}><option value="pending">Pendente</option><option value="in_progress">Em curso</option><option value="complete">Concluído</option><option value="not_applicable">Não aplicável</option></select><button className="text-button danger-text" onClick={() => void deleteRow("club_certification_criteria", item.id, `Apagar o critério “${item.title}”?`, "Critério removido.")}>Apagar</button></article>)}</div> : <EmptyState title="Lista por configurar" detail="Adiciona os critérios aplicáveis e os respetivos pesos conforme o manual FPF da época." />}</section>
+        <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Acompanhamento</p><h2>Requisitos por época</h2></div></div>{visibleCriteria.length ? <div className="ops-list">{visibleCriteria.map((item) => <article className="ops-list-card" key={item.id}><div className="ops-list-main"><span className="eyebrow">{item.target_stars} estrelas · {item.category}{item.mandatory ? " · Obrigatório" : ""}</span><strong>{item.title}</strong><small>{item.points} pts obtidos{item.due_on ? ` · prazo ${formatDate(item.due_on)}` : ""}</small>{item.description && <small>{item.description}</small>}</div>
+          <label>Pontos obtidos<input type="number" min="0" max="100" step="0.01" defaultValue={item.points} onBlur={(event) => { const points = Number(event.target.value); if (Number.isFinite(points) && points >= 0 && points <= 100 && points !== item.points) void updateCriterion(item.id, { points }); }} /></label>
+          <select value={item.status} aria-label={`Estado do critério ${item.title}`} onChange={(event) => void updateCriterion(item.id, { status: event.target.value })}><option value="pending">Pendente</option><option value="in_progress">Em curso</option><option value="complete">Concluído</option><option value="not_applicable">Não aplicável</option></select><button className="text-button danger-text" onClick={() => void deleteRow("club_certification_criteria", item.id, `Apagar o critério “${item.title}”?`, "Critério removido.")}>Apagar</button></article>)}</div> : <EmptyState title="Lista por configurar" detail="Adiciona os critérios aplicáveis e os respetivos pesos conforme o manual FPF da época." />}</section>
       </>}
 
       {section === "competitions" && <>

@@ -2230,3 +2230,30 @@ body::before { background: #d7d6d1; height: 2px; }
   .club-photo-card:first-child img { height: 155px; }
   .club-photo-viewer { width: 100%; }
 }
+
+.marketing-quick { display: grid; gap: 14px; padding: 20px; }
+.marketing-quick .panel-heading { margin: 0; }
+.marketing-quick-types, .marketing-score-controls, .marketing-score-controls > div > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.marketing-score-controls > div { display: grid; gap: 6px; min-width: 130px; }
+.marketing-score-controls > div > div { flex-wrap: nowrap; }
+.marketing-score-controls strong { font-size: 1.5rem; min-width: 2ch; text-align: center; }
+.marketing-quick label, .marketing-quick input { display: block; }
+.marketing-quick input { margin-top: 6px; width: min(100%, 400px); }
+.marketing-preview .button { margin-top: 12px; }
+.coach-count[aria-pressed="true"] { border-color: #ddd; background: #353535; }
+.coach-reply-list { padding: 10px 0; max-height: 260px; overflow: auto; }
+.coach-reply-list p { padding: 6px 0; margin: 0; border-bottom: 1px solid #333; }
+.coach-action-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.coach-action-grid .button { justify-content: space-between; }
+.ops-list-card label input { width: 75px; min-height: 34px; }
+@media (max-width: 720px) {
+  .coach-dashboard .coach-count-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coach-dashboard .coach-count { text-align: left; min-height: 68px; }
+  .coach-action-grid, .marketing-quick-types { display: grid; grid-template-columns: 1fr; }
+  .coach-action-grid .button, .marketing-quick .button, .training-session-actions .button { min-height: 44px; }
+  .training-session-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 8px; }
+  .training-session-actions .button { white-space: normal; padding: 8px; }
+  .ops-list-card { flex-wrap: wrap; }
+  .ops-list-card .ops-list-main { flex: 1 1 100%; }
+  .marketing-workspace { display: flex; flex-direction: column-reverse; align-items: stretch; }
+}

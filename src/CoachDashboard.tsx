@@ -3,6 +3,7 @@ import DashboardIcon from "./DashboardIcon";
 import ClubPhotoGallery from "./ClubPhotoGallery";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUpcomingMatch } from "./domain/upcoming-matches";
+import { TrainingRsvpManager } from "./TrainingRsvp";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
 type Training = { id: string; team_season_id: string; title: string; starts_at: string; venue: string | null };
@@ -23,6 +24,8 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [replyFilter, setReplyFilter] = useState<"confirmed" | "absent" | "maybe" | "pending" | null>(null);
+  const [rsvpOpen, setRsvpOpen] = useState(false);
   const teamKey = teams.map(t => t.id).sort().join(",");
   const areaKey = [...areas].sort().join(",");
   useEffect(() => {
@@ -100,14 +103,24 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
           <div className="panel-heading"><div><p className="eyebrow">Próximo treino</p><h2>Confirmações</h2></div></div>
           {training && replies ? <>
             <div className="coach-count-grid">
-              {[["Confirmados", counts.confirmed], ["Ausentes", counts.absent], ["Em dúvida", counts.maybe], ["Sem resposta", counts.pending]].map(([label, total]) =>
-                <div className="coach-count" key={label}><strong>{total}</strong><small>{label}</small></div>)}
+              {([["confirmed", "Confirmados"], ["absent", "Ausentes"], ["maybe", "Em dúvida"], ["pending", "Sem resposta"]] as const).map(([key, label]) =>
+                <button className="coach-count" key={key} aria-pressed={replyFilter === key} onClick={() => setReplyFilter(current => current === key ? null : key)}><strong>{counts[key]}</strong><small>{label}</small></button>)}
             </div>
-            {replies.members.filter(m => m.status === "absent").map(m => <p className="muted" key={m.name}>{m.name} · {m.absence_reason || "Sem motivo indicado"}</p>)}
+            {replyFilter && <div className="coach-reply-list">
+              {replies.members.filter(m => (m.status ?? "pending") === replyFilter).map((m, index) => <p className="muted" key={`${m.name}-${index}`}>{m.name}{m.status === "absent" ? ` · ${m.absence_reason || "Sem motivo indicado"}` : ""}</p>)}
+              {counts[replyFilter] === 0 && <p className="muted">Sem jogadores neste estado.</p>}
+            </div>}
           </> : <p className="muted">{training ? "Ainda não há ligação de confirmação." : "Sem treino disponível para confirmar."}</p>}
-          {training && <button className="text-button" onClick={() => onNavigate("treinos", training.team_season_id, training.id)}>Gerir confirmações →</button>}
+          {training && <button className="text-button" onClick={() => setRsvpOpen(true)}>Gerir confirmações →</button>}
         </section>
       </div>
+      {(training || match) && <section className="panel coach-mobile-actions">
+        <div className="panel-heading"><div><p className="eyebrow">Ações rápidas</p><h2>Preparar a equipa</h2></div></div>
+        <div className="coach-action-grid">
+          {training && <button className="button button-primary" onClick={() => setRsvpOpen(true)}>Gerir presenças <span>→</span></button>}
+          {match && <button className="button button-secondary" onClick={() => onNavigate("jogos", match.team_season_id, match.id)}>Abrir jogo e convocatória <span>→</span></button>}
+        </div>
+      </section>}
       <section className="panel coach-shortcuts">
         <div className="panel-heading"><div><p className="eyebrow">Acesso rápido</p><h2>As minhas tarefas</h2></div></div>
         <div className="coach-shortcut-grid">
@@ -119,6 +132,7 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
       </section>
     </>}
     <ClubPhotoGallery />
+    {rsvpOpen && training && <TrainingRsvpManager client={client} sessionId={training.id} onClose={() => { setRsvpOpen(false); setRevision(value => value + 1); }} />}
   </div>;
 }
 

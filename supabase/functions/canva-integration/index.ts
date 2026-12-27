@@ -28,6 +28,25 @@ async function canva(path: string, access: string, body?: unknown) {
   if (!res.ok) throw new Error("O Canva não conseguiu aceder ao design. Confirma a conta e as permissões.");
   return await res.json();
 }
+async function resolveDesign(input: unknown): Promise<string | null> {
+  if (typeof input !== "string" || input.length > 500) return null;
+  const direct = input.match(/^(D[A-Za-z0-9]{7,39})$/);
+  if (direct) return direct[1];
+  let url: URL;
+  try { url = new URL(input); } catch { return null; }
+  for (let i = 0; i < 5; i++) {
+    if (url.protocol !== "https:" || url.port || url.username || url.password ||
+      !["canva.link", "www.canva.com", "canva.com"].includes(url.hostname)) return null;
+    const design = url.pathname.match(/^\/design\/(D[A-Za-z0-9]{7,39})(?:\/|$)/);
+    if (design && url.hostname !== "canva.link") return design[1];
+    if (url.hostname !== "canva.link") return null;
+    const response = await fetch(url.toString(), { redirect: "manual", signal: AbortSignal.timeout(8000) });
+    const location = response.headers.get("location");
+    if (!location || response.status < 300 || response.status >= 400) return null;
+    url = new URL(location, url);
+  }
+  return null;
+}
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response(null, { headers });
   if (!url || !secretKey()) return reply({ error: "Serviço indisponível." }, 503);
@@ -57,6 +76,10 @@ Deno.serve(async req => {
     if (body.action === "status") {
       const { data } = await db.from("club_canva_connections").select("club_id").eq("club_id", profile.club_id).maybeSingle();
       return reply({ configured: Boolean(clientId && clientSecret), connected: Boolean(data) });
+    }
+    if (body.action === "resolve") {
+      const designId = await resolveDesign(body.url);
+      return designId ? reply({ design_id: designId }) : reply({ error: "Usa uma ligação canva.link ou o endereço do design no Canva." }, 400);
     }
     if (!clientId || !clientSecret) return reply({ error: "A integração Canva ainda precisa de ser configurada." }, 503);
     if (body.action === "connect") {
