@@ -2319,6 +2319,18 @@ body::before { background: #d7d6d1; height: 2px; }
 .cert-evidence-fields input, .cert-notes textarea { width: 100%; min-width: 0; border: 1px solid #414750; border-radius: 8px; background: #20242a; color: #f0f2f5; font: inherit; padding: 10px; }
 .cert-evidence-fields select { width: 100%; min-width: 0; }
 .cert-notes textarea { resize: vertical; font-size: 14px; font-weight: 400; }
+.cert-preparation { display: grid; gap: 12px; min-width: 0; }
+.cert-preparation > p { margin: 0; font-size: 14px; line-height: 1.55; }
+.cert-preparation-area { border: 1px solid #363b42; border-radius: 12px; background: #1a1d21; overflow: hidden; }
+.cert-preparation-area summary { cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 15px 17px; color: #e7ebf0; font-size: 15px; font-weight: 650; }
+.cert-preparation-area summary::before { content: '›'; color: #aab8c8; font-size: 20px; line-height: 1; }
+.cert-preparation-area[open] summary::before { transform: rotate(90deg); }
+.cert-preparation-area summary small { margin-left: auto; color: #aeb5bf; white-space: nowrap; }
+.cert-preparation-tasks { display: grid; padding: 0 17px 17px; gap: 12px; }
+.cert-preparation-tasks article { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid #343941; }
+.cert-preparation-tasks p { margin: 0; color: #aeb5bf; font-size: 13px; line-height: 1.5; }
+.cert-preparation-check { display: flex; align-items: center; gap: 10px; color: #e7ebf0; cursor: pointer; }
+.cert-preparation-check input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: #9abbe1; }
 @media (max-width: 900px) {
   .cert-criteria-grid { grid-template-columns: 1fr; }
   .cert-reference { align-items: start; flex-direction: column; }
