@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
-import { certificationAccess, certificationAreas, certificationDocumentChecks, certificationSource } from "./domain/certification-reference";
+import { certificationAccess, certificationAreas, certificationDocumentChecks, certificationPreparation, certificationSource } from "./domain/certification-reference";
 
 type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
 type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
@@ -19,6 +19,7 @@ type ClubDocument = { id: string; category: string; title: string; file_path: st
 type AthleteDocumentAlert = { id: string; registration_id: string; file_name: string; expires_on: string | null };
 type MatchAlert = { id: string; opponent: string; kickoff_at: string; status: string };
 type Criterion = { id: string; season_id: string | null; target_stars: number; category: string; title: string; description: string | null; points: number; mandatory: boolean; status: string; due_on: string | null; notes: string | null; evidence_document_id: string | null };
+const preparationCategory = "Preparação interna";
 type CompetitionSource = { id: string; team_season_id: string; provider: string; competition_name: string; official_competition_id: string | null; source_url: string | null; last_imported_at: string | null };
 type Standing = { id: string; source_id: string; team_name: string; position: number; played: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number; points: number; updated_at: string };
 type Alert = { key: string; title: string; detail: string; date: string; kind: "urgent" | "upcoming" };
@@ -271,6 +272,10 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         target_stars: 3, category: "Verificação documental", title: item.title,
         points: 0, mandatory: false, description: item.detail,
       })),
+      ...certificationPreparation.flatMap((tasks, index) => tasks.map(([title, detail]) => ({
+        target_stars: 3, category: preparationCategory, title: `${certificationAreas[index].title} · ${title}`,
+        points: 0, mandatory: false, description: detail,
+      }))),
     ];
     const existing = new Set(criteria.filter(item => item.season_id === certSeasonFilter).map(item => item.title));
     const rows = reference.filter(item => !existing.has(item.title)).map(item => ({
@@ -455,7 +460,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
             <button className="button button-secondary" disabled={busy || !certSeasonFilter || seasonOptions(teamSeasons).find(item => item.id === certSeasonFilter)?.name !== "2026/2027"} onClick={() => void loadCertificationReference()}>Carregar referência</button></div>
         </section>
         {certSeasonFilter ? <section className="ops-cert-summary cert-summary">{[3, 4].map((stars) => {
-          const matching = visibleCriteria.filter((item) => item.category !== "Referência anterior" && item.target_stars <= stars && !(stars === 4 && item.category === "Acesso" && item.target_stars === 3 && item.title.startsWith("Quatro equipas")));
+          const matching = visibleCriteria.filter((item) => item.category !== "Referência anterior" && item.category !== preparationCategory && item.target_stars <= stars && !(stars === 4 && item.category === "Acesso" && item.target_stars === 3 && item.title.startsWith("Quatro equipas")));
           const mandatoryItems = matching.filter(item => item.mandatory);
           const mandatoryOk = mandatoryItems.length > 0 && mandatoryItems.every(item => item.status === "complete");
           const mandatoryPending = mandatoryItems.filter(item => item.status !== "complete").length;
@@ -474,7 +479,8 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
           </article>;
         })}</section> : <p className="muted">Seleciona uma época para consultar a pontuação e o progresso.</p>}
         <FormDisclosure title="Adicionar critério"><section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Critérios internos</p><h2>Adicionar critério</h2></div></div><form onSubmit={(event) => void addCriterion(event)}><div className="form-grid"><label>Época<select name="season" defaultValue={certSeasonFilter}><option value="">Sem época</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Objetivo<select name="stars"><option value="3">3 estrelas</option><option value="4">4 estrelas</option></select></label><label>Categoria<input name="category" required maxLength={100} placeholder="Ex.: Recursos humanos" /></label><label>Critério<input name="title" required maxLength={200} /></label><label>Pontos<input name="points" type="number" min="0" max="100" step="0.01" defaultValue="0" /></label><label>Prazo<input name="due" type="date" /></label><label className="field-wide">Descrição<input name="description" maxLength={1000} /></label><label>Evidência<select name="evidence" defaultValue=""><option value="">Sem documento associado</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="checkbox-field"><input name="mandatory" type="checkbox" /> Obrigatório</label></div><button className="button button-primary" disabled={busy}>＋ Adicionar critério</button></form></section></FormDisclosure>
-        <CertificationCriteriaList criteria={visibleCriteria} busy={busy} documents={documents}
+        {certSeasonFilter && <CertificationPreparationList criteria={visibleCriteria.filter(item => item.category === preparationCategory)} documents={documents} busy={busy} onUpdate={updateCriterion} />}
+        <CertificationCriteriaList criteria={visibleCriteria.filter(item => item.category !== preparationCategory)} busy={busy} documents={documents}
           onUpdate={updateCriterion}
           onDelete={(item) => void deleteRow("club_certification_criteria", item.id, `Apagar o critério “${item.title}”?`, "Critério removido.")} />
       </div>}
@@ -491,6 +497,31 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
       {section === "alerts" && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Notificações internas</p><h2>Alertas automáticos</h2><small>Gerados a partir de quotas, jogos, documentos e certificação.</small></div></div>{visibleAlerts.length ? <div className="ops-alert-list">{visibleAlerts.map((alert) => <AlertRow key={alert.key} alert={alert} onDismiss={() => void dismissAlert(alert)} />)}</div> : <EmptyState title="Sem alertas pendentes" detail="Os alertas aparecem automaticamente quando há prazos ou compromissos próximos." />}<p className="privacy-hint">Estes alertas são internos. Envio automático por email, SMS ou WhatsApp requer a configuração de um fornecedor de mensagens.</p></section>}
     </>}
   </div>;
+}
+
+function CertificationPreparationList({ criteria, busy, documents, onUpdate }: {
+  criteria: Criterion[]; busy: boolean; documents: ClubDocument[];
+  onUpdate: (id: string, values: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const completed = criteria.filter(item => item.status === "complete").length;
+  return <section className="cert-preparation">
+    <div className="cert-list-heading"><div><p className="eyebrow">Organização do clube</p><h3>Preparação por área</h3></div><span className="cert-count">{completed}/{criteria.length}</span></div>
+    <p className="muted">Lista interna sugerida a partir do regulamento. Assinala o trabalho realizado e associa documentos. Estes passos não atribuem pontos nem substituem os subcritérios do manual FPF.</p>
+    {!criteria.length && <p className="muted">Seleciona 2026/2027 e carrega a referência para criar a lista.</p>}
+    {certificationAreas.map(area => {
+      const tasks = criteria.filter(item => item.title.startsWith(`${area.title} · `));
+      if (!tasks.length) return null;
+      return <details className="cert-preparation-area" key={area.title}>
+        <summary><span>{area.title}</span><small>{tasks.filter(item => item.status === "complete").length}/{tasks.length}</small></summary>
+        <div className="cert-preparation-tasks">{tasks.map(item => <article key={item.id}>
+          <label className="cert-preparation-check"><input type="checkbox" checked={item.status === "complete"} disabled={busy} onChange={event => void onUpdate(item.id, { status: event.target.checked ? "complete" : "pending" })} /><strong>{item.title.slice(area.title.length + 3)}</strong></label>
+          <p>{item.description}</p>
+          <div className="cert-evidence-fields"><label>Prazo<input type="date" value={item.due_on ?? ""} disabled={busy} onChange={event => void onUpdate(item.id, { due_on: event.target.value || null })} /></label>
+            <label>Documento comprovativo<select value={item.evidence_document_id ?? ""} disabled={busy} onChange={event => void onUpdate(item.id, { evidence_document_id: event.target.value || null })}><option value="">Sem documento associado</option>{documents.map(doc => <option key={doc.id} value={doc.id}>{doc.title}</option>)}</select></label></div>
+        </article>)}</div>
+      </details>;
+    })}
+  </section>;
 }
 
 function CertificationCriteriaList({ criteria, busy, documents, onUpdate, onDelete }: {
