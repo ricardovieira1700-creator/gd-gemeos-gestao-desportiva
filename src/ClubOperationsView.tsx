@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
 import { certificationAccess, certificationAreas, certificationDocumentChecks, certificationPreparation, certificationSource } from "./domain/certification-reference";
+import { certificationSimulation } from "./domain/certification-simulation.js";
 
 type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
 type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
@@ -66,7 +67,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   const [matchAlerts, setMatchAlerts] = useState<MatchAlert[]>([]);
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [certSeasonFilter, setCertSeasonFilter] = useState(() => seasonOptions(teamSeasons)[0]?.id ?? "");
-  const [certView, setCertView] = useState<"overview" | "preparation" | "requirements">("overview");
+  const [certView, setCertView] = useState<"overview" | "preparation" | "requirements" | "simulation">("overview");
   const teamIds = useMemo(() => teamSeasons.map((item) => item.id), [teamSeasons]);
 
   useEffect(() => {
@@ -456,7 +457,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         </section>
         <div className="cert-toolbar">
           <label>Época<select value={certSeasonFilter} onChange={(event) => setCertSeasonFilter(event.target.value)}><option value="">Todas as épocas</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          <nav className="cert-navigation" aria-label="Áreas da certificação">{([['overview', 'Visão geral'], ['preparation', 'Preparação'], ['requirements', 'Requisitos']] as const).map(([id, label]) => <button key={id} type="button" aria-current={certView === id ? 'page' : undefined} onClick={() => setCertView(id)}>{label}</button>)}</nav>
+          <nav className="cert-navigation" aria-label="Áreas da certificação">{([['overview', 'Visão geral'], ['preparation', 'Preparação'], ['requirements', 'Requisitos'], ['simulation', 'Simulação']] as const).map(([id, label]) => <button key={id} type="button" aria-current={certView === id ? 'page' : undefined} onClick={() => setCertView(id)}>{label}</button>)}</nav>
         </div>
         {certView === "overview" && <><section className="cert-reference">
           <div><p className="eyebrow">Referência 2026/2027</p><h3>Regulamento de certificação · Futebol masculino</h3><p>Artigos 16.º a 18.º e 23.º a 25.º. A pontuação detalhada e os critérios obrigatórios dependem do Manual de Certificação. <a href={certificationSource} target="_blank" rel="noreferrer">Plataforma FPF ↗</a></p></div>
@@ -484,6 +485,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         })}</section> : <p className="muted">Seleciona uma época para consultar a pontuação e o progresso.</p>}
         {certSeasonFilter && <div className="cert-shortcuts"><button type="button" onClick={() => setCertView("preparation")}><strong>Preparação por área</strong><span>{visibleCriteria.filter(item => item.category === preparationCategory && item.status === 'complete').length} de {visibleCriteria.filter(item => item.category === preparationCategory).length} tarefas concluídas</span><b aria-hidden="true">→</b></button><button type="button" onClick={() => setCertView("requirements")}><strong>Requisitos e documentos</strong><span>Consultar acesso, avaliação e comprovativos</span><b aria-hidden="true">→</b></button></div>}</>}
         {certView === "preparation" && (certSeasonFilter ? <CertificationPreparationList criteria={visibleCriteria.filter(item => item.category === preparationCategory)} documents={documents} busy={busy} onUpdate={updateCriterion} /> : <p className="muted">Seleciona uma época para consultar a preparação.</p>)}
+        {certView === "simulation" && (certSeasonFilter ? <CertificationSimulator key={certSeasonFilter} criteria={visibleCriteria} onRequirements={() => setCertView("requirements")} /> : <p className="muted">Seleciona uma época para iniciar a simulação.</p>)}
         {certView === "requirements" && <><FormDisclosure title="Adicionar critério"><section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Critérios internos</p><h2>Adicionar critério</h2></div></div><form onSubmit={(event) => void addCriterion(event)}><div className="form-grid"><label>Época<select name="season" defaultValue={certSeasonFilter}><option value="">Sem época</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Objetivo<select name="stars"><option value="3">3 estrelas</option><option value="4">4 estrelas</option></select></label><label>Categoria<input name="category" required maxLength={100} placeholder="Ex.: Recursos humanos" /></label><label>Critério<input name="title" required maxLength={200} /></label><label>Pontos<input name="points" type="number" min="0" max="100" step="0.01" defaultValue="0" /></label><label>Prazo<input name="due" type="date" /></label><label className="field-wide">Descrição<input name="description" maxLength={1000} /></label><label>Evidência<select name="evidence" defaultValue=""><option value="">Sem documento associado</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="checkbox-field"><input name="mandatory" type="checkbox" /> Obrigatório</label></div><button className="button button-primary" disabled={busy}>＋ Adicionar critério</button></form></section></FormDisclosure>
         <CertificationCriteriaList criteria={visibleCriteria.filter(item => item.category !== preparationCategory)} busy={busy} documents={documents}
           onUpdate={updateCriterion}
@@ -502,6 +504,43 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
       {section === "alerts" && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Notificações internas</p><h2>Alertas automáticos</h2><small>Gerados a partir de quotas, jogos, documentos e certificação.</small></div></div>{visibleAlerts.length ? <div className="ops-alert-list">{visibleAlerts.map((alert) => <AlertRow key={alert.key} alert={alert} onDismiss={() => void dismissAlert(alert)} />)}</div> : <EmptyState title="Sem alertas pendentes" detail="Os alertas aparecem automaticamente quando há prazos ou compromissos próximos." />}<p className="privacy-hint">Estes alertas são internos. Envio automático por email, SMS ou WhatsApp requer a configuração de um fornecedor de mensagens.</p></section>}
     </>}
   </div>;
+}
+
+function CertificationSimulator({ criteria, onRequirements }: {
+  criteria: Criterion[]; onRequirements: () => void;
+}) {
+  const [stars, setStars] = useState<3 | 4>(3);
+  const [hypothetical, setHypothetical] = useState<Record<number, string>>({});
+  const simulation = certificationSimulation(certificationAreas, criteria, hypothetical, stars);
+  const format = (value: number) => value.toLocaleString("pt-PT", { maximumFractionDigits: 2 });
+  return <section className="cert-simulator">
+    <div className="cert-list-heading"><div><p className="eyebrow">Cenário de trabalho</p><h3>Simulação de estrelas</h3></div></div>
+    <p className="muted">Experimenta pontuações por área. As alterações são temporárias e não modificam a avaliação do clube.</p>
+    <div className="cert-sim-target" aria-label="Objetivo da simulação">
+      {([3, 4] as const).map(value => <button key={value} type="button" aria-pressed={stars === value} onClick={() => setStars(value)}>{value} estrelas</button>)}
+    </div>
+    <div className="cert-sim-summary">
+      <article><small>Pontos registados</small><strong>{format(simulation.current)}</strong><span>Nas áreas concluídas</span></article>
+      <article><small>Projeção</small><strong>{simulation.projected === null ? "—" : format(simulation.projected)}</strong><span>Com os valores do cenário</span></article>
+      <article><small>Faltam para {simulation.threshold} pts</small><strong>{simulation.projectedGap === null ? "—" : format(simulation.projectedGap)}</strong><span>{format(simulation.currentGap)} pts nos registos atuais</span></article>
+    </div>
+    <div className="cert-sim-panel">
+      <div className="cert-list-heading"><div><p className="eyebrow">Pontuação</p><h4>Valores por área</h4></div><button type="button" className="button button-secondary" onClick={() => setHypothetical({})}>Repor valores</button></div>
+      <div className="cert-sim-rows">{simulation.rows.map((row, index) => <div className="cert-sim-row" key={row.title}>
+        <div><strong>{row.title}</strong><small>Registado {format(row.current)} · máximo {row.maximum}</small></div>
+        <label><span className="sr-only">Pontos simulados para {row.title}</span><input type="number" min="0" max={row.maximum} step="0.01" value={hypothetical[index] ?? String(row.current)} aria-invalid={row.value === null} onChange={event => setHypothetical(previous => ({ ...previous, [index]: event.target.value }))} /></label>
+      </div>)}</div>
+      {simulation.projected === null && <p role="alert" className="cert-sim-warning">Confirma os valores. Cada área deve ficar entre zero e o seu máximo. Corrige também eventuais pontuações registadas fora do intervalo nos requisitos.</p>}
+      {simulation.completeAreas < simulation.rows.length && <p className="muted">{simulation.rows.length - simulation.completeAreas} áreas ainda sem registo de avaliação. A simulação começa em zero nessas áreas.</p>}
+    </div>
+    <div className="cert-sim-panel">
+      <div className="cert-list-heading"><div><p className="eyebrow">Além da pontuação</p><h4>Condições por verificar</h4></div></div>
+      <p className="muted">{simulation.accessConfigured ? `${simulation.accessPending} de ${simulation.accessConfigured} requisitos de acesso registados por concluir.` : "Sem requisitos de acesso configurados para este objetivo."}</p>
+      <p className="muted">{simulation.mandatoryPending} itens marcados como obrigatórios por concluir.</p>
+      <p className="muted">Atingir {simulation.threshold} pontos nesta projeção não garante a certificação. Confirma os requisitos e subcritérios obrigatórios no manual FPF da época.</p>
+      <button type="button" className="button button-secondary" onClick={onRequirements}>Consultar requisitos</button>
+    </div>
+  </section>;
 }
 
 function CertificationPreparationList({ criteria, busy, documents, onUpdate }: {
