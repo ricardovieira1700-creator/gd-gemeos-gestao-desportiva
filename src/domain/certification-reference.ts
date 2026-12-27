@@ -17,6 +17,7 @@ export const certificationAccess = [
   { stars: 3, title: "Verificação das funções dos recursos humanos", detail: "Confirmar as regras de acumulação e as exceções para saúde e nutrição previstas no artigo 7.º." },
   { stars: 3, title: "Quatro equipas masculinas em escalões distintos de formação inscritas no Score", detail: "Sub-19, 17, 15, 13, 11, 9 ou 7. Nas zonas abrangidas pela exceção do artigo 8.º, confirmar a regra de três equipas." },
   { stars: 4, title: "Equipa sénior masculina inscrita no Score", detail: "Requisito de acesso do artigo 8.º." },
-  { stars: 4, title: "Equipas dos escalões superiores inscritas no Score", detail: "Juniores, Juvenis, Iniciados ou Infantis. Confirmar a redação aplicável no artigo 8.º." },
-  { stars: 4, title: "Equipas dos escalões de base inscritas no Score", detail: "Benjamins, Traquinas ou Petizes. Confirmar a redação aplicável no artigo 8.º." },
+  { stars: 4, title: "Equipas dos escalões superiores inscritas no Score", detail: "A referência 2025/2026 indica uma equipa em cada escalão de Juniores, Juvenis, Iniciados e Infantis. Validar o manual da época." },
+  { stars: 4, title: "Equipas dos escalões de base inscritas no Score", detail: "A referência 2025/2026 indica uma equipa em cada escalão de Benjamins, Traquinas e Petizes. Validar o manual da época." },
+  { stars: 4, title: "Participação em provas nacionais", detail: "A referência 2025/2026 prevê participação de uma equipa de Sénior a Iniciados nas últimas cinco épocas, com exceções territoriais. Confirmar aplicabilidade e manual da época." },
 ];
