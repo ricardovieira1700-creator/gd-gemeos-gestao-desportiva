@@ -254,6 +254,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   async function updateCriterion(id: string, values: Record<string, unknown>) {
     const { error } = await client.from("club_certification_criteria").update({ ...values, updated_by: profileId, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) setMessage(error.message); else { setMessage("Controlo de certificação atualizado."); setReload((value) => value + 1); }
+    return !error;
   }
   async function loadCertificationReference() {
     if (!certSeasonFilter) { setMessage("Seleciona primeiro a época para carregar a referência."); return; }
@@ -306,7 +307,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   }
 
   return <div className="page-stack club-operations">
-    <div className="page-title-row"><div><p className="eyebrow">Direção · Gestão do clube</p><h1>Operações do clube</h1><p className="muted">Finanças, recursos, documentos, certificação e situação desportiva.</p></div></div>
+    <div className="page-title-row ops-page-heading"><div><p className="eyebrow">Direção · Gestão do clube</p><h1>Gestão do clube</h1><p className="muted">Finanças, recursos, documentos, certificação e situação desportiva.</p></div></div>
     <div className="ops-tabs" role="tablist" aria-label="Módulos de gestão do clube">{sections.map((item) => <button key={item.id} type="button" role="tab" aria-selected={section === item.id} className={section === item.id ? "selected" : ""} onClick={() => setSection(item.id)}>{item.label}{item.id === "alerts" && visibleAlerts.length > 0 && <span>{visibleAlerts.length}</span>}</button>)}</div>
     {message && <div className="notice-banner" role="status">{message}</div>}
     {loading ? <div className="center-inline"><span className="loader" />A carregar as operações…</div> : <>
@@ -439,20 +440,34 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Arquivo privado</p><h2>{documents.length} documentos</h2></div></div>{documents.length ? <div className="ops-list">{documents.map((item) => <article className="ops-list-card" key={item.id}><span className="athlete-document-icon">▤</span><div className="ops-list-main"><span className="eyebrow">{documentCategories.find((category) => category.value === item.category)?.label ?? item.category}</span><strong>{item.title}</strong><small>{item.file_name} · {formatBytes(item.file_size_bytes)} · {item.expires_on ? `válido até ${formatDate(item.expires_on)}` : `guardado em ${formatDate(item.created_at.slice(0, 10))}`}</small></div><button className="button button-secondary button-small" onClick={() => void openDocument(item.file_path)}>Abrir</button><button className="text-button danger-text" onClick={() => void removeDocument(item)}>Apagar</button></article>)}</div> : <EmptyState title="Arquivo vazio" detail="Guarda atas, contratos, protocolos, regulamentos e documentos de certificação." />}</section>
       </>}
 
-      {section === "certification" && <>
-        <div className="notice-banner">Referência de futebol masculino 2025/2026. A FPF exige requisitos de acesso, critérios obrigatórios e pontuação. Confirma a edição do manual da época antes de avaliar. <a href={certificationSource} target="_blank" rel="noreferrer">Regulamento FPF ↗</a></div>
-        <section className="panel form-panel">
-          <div className="panel-heading"><div><p className="eyebrow">Preparação da época</p><h2>Carregar referência FPF</h2></div></div>
-          <p className="muted">Adiciona as nove áreas de avaliação e os requisitos de acesso de 3 e 4 estrelas. Os pontos obtidos começam a zero. Os subcritérios obrigatórios dependem do manual da época.</p>
-          <div className="form-grid"><label>Época<select value={certSeasonFilter} onChange={(event) => setCertSeasonFilter(event.target.value)}><option value="">Todas as épocas</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
-          <button className="button button-primary" disabled={busy || !certSeasonFilter} onClick={() => void loadCertificationReference()}>Carregar critérios de referência</button>
+      {section === "certification" && <div className="certification-workspace">
+        <section className="cert-intro">
+          <div className="cert-intro-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div>
+          <div><p className="eyebrow">Formação · FPF</p><h2>Certificação do clube</h2><p>Consulta os objetivos, acompanha os requisitos e regista a avaliação de cada época.</p></div>
         </section>
-        <section className="ops-cert-summary">{[3, 4].map((stars) => { const matching = visibleCriteria.filter((item) => item.target_stars <= stars && !(stars === 4 && item.category === "Acesso" && item.target_stars === 3 && item.title.startsWith("Quatro equipas"))); const mandatoryOk = matching.some(item => item.mandatory) && matching.filter((item) => item.mandatory).every((item) => item.status === "complete"); const score = matching.filter((item) => item.status !== "not_applicable").reduce((sum, item) => sum + item.points, 0); return <article className="panel" key={stars}><p className="eyebrow">Objetivo {stars} estrelas</p><strong>{score.toLocaleString("pt-PT", { maximumFractionDigits: 2 })} pts</strong><small>{matching.length === 0 ? "Ainda sem critérios configurados" : mandatoryOk ? "Critérios obrigatórios registados como completos" : "Há critérios obrigatórios por concluir"}</small><span>{matching.filter((item) => item.status === "complete").length} / {matching.length} critérios concluídos</span></article>; })}</section>
-        <FormDisclosure title="Adicionar critério"><section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Critérios internos</p><h2>Adicionar critério</h2></div></div><form onSubmit={(event) => void addCriterion(event)}><div className="form-grid"><label>Época<select name="season" defaultValue=""><option value="">Sem época</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Objetivo<select name="stars"><option value="3">3 estrelas</option><option value="4">4 estrelas</option></select></label><label>Categoria<input name="category" required maxLength={100} placeholder="Ex.: Recursos humanos" /></label><label>Critério<input name="title" required maxLength={200} /></label><label>Pontos<input name="points" type="number" min="0" max="100" step="0.01" defaultValue="0" /></label><label>Prazo<input name="due" type="date" /></label><label className="field-wide">Descrição<input name="description" maxLength={1000} /></label><label>Evidência<select name="evidence" defaultValue=""><option value="">Sem documento associado</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="checkbox-field"><input name="mandatory" type="checkbox" /> Obrigatório</label></div><button className="button button-primary" disabled={busy}>＋ Adicionar critério</button></form></section></FormDisclosure>
-        <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Acompanhamento</p><h2>Requisitos por época</h2></div></div>{visibleCriteria.length ? <div className="ops-list">{visibleCriteria.map((item) => <article className="ops-list-card" key={item.id}><div className="ops-list-main"><span className="eyebrow">{item.target_stars} estrelas · {item.category}{item.mandatory ? " · Obrigatório" : ""}</span><strong>{item.title}</strong><small>{item.points} pts obtidos{item.due_on ? ` · prazo ${formatDate(item.due_on)}` : ""}</small>{item.description && <small>{item.description}</small>}</div>
-          <label>Pontos obtidos<input type="number" min="0" max="100" step="0.01" defaultValue={item.points} onBlur={(event) => { const points = Number(event.target.value); if (Number.isFinite(points) && points >= 0 && points <= 100 && points !== item.points) void updateCriterion(item.id, { points }); }} /></label>
-          <select value={item.status} aria-label={`Estado do critério ${item.title}`} onChange={(event) => void updateCriterion(item.id, { status: event.target.value })}><option value="pending">Pendente</option><option value="in_progress">Em curso</option><option value="complete">Concluído</option><option value="not_applicable">Não aplicável</option></select><button className="text-button danger-text" onClick={() => void deleteRow("club_certification_criteria", item.id, `Apagar o critério “${item.title}”?`, "Critério removido.")}>Apagar</button></article>)}</div> : <EmptyState title="Lista por configurar" detail="Adiciona os critérios aplicáveis e os respetivos pesos conforme o manual FPF da época." />}</section>
-      </>}
+        <section className="cert-reference">
+          <div><p className="eyebrow">Referência</p><h3>Regulamento de futebol masculino</h3><p>Base 2025/2026. Confirma o manual aplicável à época antes de atribuir pontos. <a href={certificationSource} target="_blank" rel="noreferrer">Consultar FPF ↗</a></p></div>
+          <div className="cert-reference-actions"><label>Época<select value={certSeasonFilter} onChange={(event) => setCertSeasonFilter(event.target.value)}><option value="">Todas as épocas</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <button className="button button-secondary" disabled={busy || !certSeasonFilter} onClick={() => void loadCertificationReference()}>Carregar referência</button></div>
+        </section>
+        <section className="ops-cert-summary cert-summary">{[3, 4].map((stars) => {
+          const matching = visibleCriteria.filter((item) => item.target_stars <= stars && !(stars === 4 && item.category === "Acesso" && item.target_stars === 3 && item.title.startsWith("Quatro equipas")));
+          const mandatoryOk = matching.some(item => item.mandatory) && matching.filter(item => item.mandatory).every(item => item.status === "complete");
+          const score = matching.filter(item => item.status !== "not_applicable").reduce((sum, item) => sum + item.points, 0);
+          const completed = matching.filter(item => item.status === "complete").length;
+          return <article className="panel" key={stars}>
+            <div className="cert-summary-top"><span className="cert-stars" aria-label={`${stars} estrelas`}>{"★".repeat(stars)}</span><span className="cert-target">Objetivo {stars} estrelas</span></div>
+            <strong>{score.toLocaleString("pt-PT", { maximumFractionDigits: 2 })} <small>pts</small></strong>
+            <div className="cert-progress" role="progressbar" aria-label="Critérios concluídos" aria-valuenow={matching.length ? Math.round(completed / matching.length * 100) : 0} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${matching.length ? completed / matching.length * 100 : 0}%` }} /></div>
+            <span>{completed} de {matching.length} critérios concluídos</span>
+            <small>{!matching.length ? "Sem critérios configurados" : mandatoryOk ? "Obrigatórios concluídos" : "Obrigatórios por concluir"}</small>
+          </article>;
+        })}</section>
+        <FormDisclosure title="Adicionar critério"><section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Critérios internos</p><h2>Adicionar critério</h2></div></div><form onSubmit={(event) => void addCriterion(event)}><div className="form-grid"><label>Época<select name="season" defaultValue={certSeasonFilter}><option value="">Sem época</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Objetivo<select name="stars"><option value="3">3 estrelas</option><option value="4">4 estrelas</option></select></label><label>Categoria<input name="category" required maxLength={100} placeholder="Ex.: Recursos humanos" /></label><label>Critério<input name="title" required maxLength={200} /></label><label>Pontos<input name="points" type="number" min="0" max="100" step="0.01" defaultValue="0" /></label><label>Prazo<input name="due" type="date" /></label><label className="field-wide">Descrição<input name="description" maxLength={1000} /></label><label>Evidência<select name="evidence" defaultValue=""><option value="">Sem documento associado</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="checkbox-field"><input name="mandatory" type="checkbox" /> Obrigatório</label></div><button className="button button-primary" disabled={busy}>＋ Adicionar critério</button></form></section></FormDisclosure>
+        <CertificationCriteriaList criteria={visibleCriteria} busy={busy}
+          onUpdate={updateCriterion}
+          onDelete={(item) => void deleteRow("club_certification_criteria", item.id, `Apagar o critério “${item.title}”?`, "Critério removido.")} />
+      </div>}
 
       {section === "competitions" && <>
         <div className="notice-banner">A ligação automática à AF Braga/FPF depende de acesso autorizado a uma API ou feed oficial. Por agora, podes guardar a fonte oficial e importar uma classificação em CSV sem criar contas para atletas.</div>
@@ -466,6 +481,46 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
       {section === "alerts" && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Notificações internas</p><h2>Alertas automáticos</h2><small>Gerados a partir de quotas, jogos, documentos e certificação.</small></div></div>{visibleAlerts.length ? <div className="ops-alert-list">{visibleAlerts.map((alert) => <AlertRow key={alert.key} alert={alert} onDismiss={() => void dismissAlert(alert)} />)}</div> : <EmptyState title="Sem alertas pendentes" detail="Os alertas aparecem automaticamente quando há prazos ou compromissos próximos." />}<p className="privacy-hint">Estes alertas são internos. Envio automático por email, SMS ou WhatsApp requer a configuração de um fornecedor de mensagens.</p></section>}
     </>}
   </div>;
+}
+
+function CertificationCriteriaList({ criteria, busy, onUpdate, onDelete }: {
+  criteria: Criterion[]; busy: boolean;
+  onUpdate: (id: string, values: Record<string, unknown>) => Promise<boolean>;
+  onDelete: (item: Criterion) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const [category, setCategory] = useState("all");
+  const filtered = criteria.filter(item =>
+    (status === "all" || item.status === status) &&
+    (category === "all" || item.category === category) &&
+    normalize(`${item.title} ${item.category} ${item.description ?? ""}`).includes(normalize(query))
+  );
+  const categories = [...new Set(criteria.map(item => item.category))].sort((a, b) => a.localeCompare(b, "pt-PT"));
+  const states: Record<string, string> = { pending: "Pendente", in_progress: "Em curso", complete: "Concluído", not_applicable: "Não aplicável" };
+  return <section className="cert-list-section">
+    <div className="cert-list-heading"><div><p className="eyebrow">Acompanhamento</p><h3>Requisitos por época</h3></div><span className="cert-count">{filtered.length} de {criteria.length}</span></div>
+    <div className="cert-filters">
+      <label>Pesquisar<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nome do requisito" /></label>
+      <label>Estado<select value={status} onChange={event => setStatus(event.target.value)}><option value="all">Todos os estados</option>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label>Categoria<select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Todas as categorias</option>{categories.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+    </div>
+    {filtered.length ? <div className="cert-criteria-grid">{filtered.map(item => <article className="cert-criterion" key={item.id}>
+      <div className="cert-criterion-tags"><span>{item.target_stars} estrelas</span><span>{item.category}</span>{item.mandatory && <span className="cert-required">Obrigatório</span>}</div>
+      <h4>{item.title}</h4>
+      {item.description && <p>{item.description}</p>}
+      {item.due_on && <p>Prazo · {formatDate(item.due_on)}</p>}
+      <div className="cert-criterion-controls">
+        <label>Pontos obtidos<input type="number" min="0" max="100" step="0.01" defaultValue={item.points} disabled={busy} onBlur={event => {
+          const input = event.currentTarget; const points = Number(input.value);
+          if (!input.value || !Number.isFinite(points) || points < 0 || points > 100) { input.value = String(item.points); return; }
+          if (points !== item.points) void onUpdate(item.id, { points }).then(ok => { if (!ok) input.value = String(item.points); });
+        }} /></label>
+        <label>Estado<select value={item.status} disabled={busy} onChange={event => void onUpdate(item.id, { status: event.target.value })}>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <button type="button" className="cert-delete" onClick={() => onDelete(item)} aria-label={`Apagar ${item.title}`}>Apagar</button>
+      </div>
+    </article>)}</div> : <div className="cert-empty"><strong>{criteria.length ? "Sem resultados" : "Sem requisitos nesta época"}</strong><p>{criteria.length ? "Altera os filtros para ver outros requisitos." : "Carrega a referência ou adiciona um critério."}</p>{criteria.length > 0 && <button className="button button-secondary" onClick={() => { setQuery(""); setStatus("all"); setCategory("all"); }}>Limpar filtros</button>}</div>}
+  </section>;
 }
 
 function SummaryCard({ label, value, detail, onClick }: { label: string; value: string; detail: string; onClick?: () => void }) {
