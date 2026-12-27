@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
-import { certificationAccess, certificationAreas, certificationSource } from "./domain/certification-reference";
+import { certificationAccess, certificationAreas, certificationDocumentChecks, certificationSource } from "./domain/certification-reference";
 
 type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
 type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
@@ -267,6 +267,10 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         target_stars: item.stars, category: "Acesso", title: item.title,
         points: 0, mandatory: true, description: item.detail,
       })),
+      ...certificationDocumentChecks.map(item => ({
+        target_stars: 3, category: "Verificação documental", title: item.title,
+        points: 0, mandatory: false, description: item.detail,
+      })),
     ];
     const existing = new Set(criteria.filter(item => item.season_id === certSeasonFilter).map(item => item.title));
     const rows = reference.filter(item => !existing.has(item.title)).map(item => ({
@@ -446,14 +450,16 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
           <div><p className="eyebrow">Formação · FPF</p><h2>Certificação do clube</h2><p>Consulta os objetivos, acompanha os requisitos e regista a avaliação de cada época.</p></div>
         </section>
         <section className="cert-reference">
-          <div><p className="eyebrow">Referência por validar</p><h3>Regulamento de futebol masculino</h3><p>Referência pública 2025/2026. Confirma com a FPF o manual aplicável à época selecionada antes de validar pontos. <a href={certificationSource} target="_blank" rel="noreferrer">Consultar FPF ↗</a></p></div>
+          <div><p className="eyebrow">Referência 2026/2027</p><h3>Regulamento de certificação · Futebol masculino</h3><p>Artigos 16.º a 18.º e 23.º a 25.º. A pontuação detalhada e os critérios obrigatórios dependem do Manual de Certificação. <a href={certificationSource} target="_blank" rel="noreferrer">Plataforma FPF ↗</a></p></div>
           <div className="cert-reference-actions"><label>Época<select value={certSeasonFilter} onChange={(event) => setCertSeasonFilter(event.target.value)}><option value="">Todas as épocas</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <button className="button button-secondary" disabled={busy || !certSeasonFilter} onClick={() => void loadCertificationReference()}>Carregar referência</button></div>
+            <button className="button button-secondary" disabled={busy || !certSeasonFilter || seasonOptions(teamSeasons).find(item => item.id === certSeasonFilter)?.name !== "2026/2027"} onClick={() => void loadCertificationReference()}>Carregar referência</button></div>
         </section>
         {certSeasonFilter ? <section className="ops-cert-summary cert-summary">{[3, 4].map((stars) => {
-          const matching = visibleCriteria.filter((item) => item.target_stars <= stars && !(stars === 4 && item.category === "Acesso" && item.target_stars === 3 && item.title.startsWith("Quatro equipas")));
-          const mandatoryOk = matching.some(item => item.mandatory) && matching.filter(item => item.mandatory).every(item => item.status === "complete");
-          const score = matching.filter(item => item.category !== "Acesso" && item.status === "complete").reduce((sum, item) => sum + item.points, 0);
+          const matching = visibleCriteria.filter((item) => item.category !== "Referência anterior" && item.target_stars <= stars && !(stars === 4 && item.category === "Acesso" && item.target_stars === 3 && item.title.startsWith("Quatro equipas")));
+          const mandatoryItems = matching.filter(item => item.mandatory);
+          const mandatoryOk = mandatoryItems.length > 0 && mandatoryItems.every(item => item.status === "complete");
+          const mandatoryPending = mandatoryItems.filter(item => item.status !== "complete").length;
+          const score = matching.filter(item => item.category !== "Acesso" && item.category !== "Verificação documental" && item.category !== "Referência anterior" && item.status === "complete").reduce((sum, item) => sum + item.points, 0);
           const completed = matching.filter(item => item.status === "complete").length;
           const accessPending = matching.filter(item => item.category === "Acesso" && item.status !== "complete").length;
           const missingEvidence = matching.filter(item => item.status === "complete" && !item.evidence_document_id).length;
@@ -463,7 +469,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
             <div className="cert-progress" role="progressbar" aria-label="Critérios concluídos" aria-valuenow={matching.length ? Math.round(completed / matching.length * 100) : 0} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${matching.length ? completed / matching.length * 100 : 0}%` }} /></div>
             <span>{completed} de {matching.length} itens concluídos · pontos dos itens concluídos</span>
             <small>Referência de pontuação · {stars === 3 ? "50 a 79,99" : "80 a 89,99"} pts</small>
-            <small>{!matching.length ? "Sem critérios configurados" : mandatoryOk ? "Obrigatórios registados como concluídos" : accessPending ? `${accessPending} requisitos de acesso por concluir` : "Critérios obrigatórios por concluir"}</small>
+            <small>{!matching.length ? "Sem critérios configurados" : mandatoryOk ? "Obrigatórios registados como concluídos" : accessPending ? `${accessPending} requisitos de acesso por concluir` : `${mandatoryPending} itens obrigatórios por concluir`}</small>
             {missingEvidence > 0 && <small>{missingEvidence} itens concluídos sem documento associado</small>}
           </article>;
         })}</section> : <p className="muted">Seleciona uma época para consultar a pontuação e o progresso.</p>}
