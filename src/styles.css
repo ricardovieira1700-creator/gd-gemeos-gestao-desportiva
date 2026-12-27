@@ -2356,15 +2356,34 @@ body::before { background: #d7d6d1; height: 2px; }
 .cert-status-complete { color: #a9d8b7; }
 .cert-status-in_progress { color: #a9caff; }
 .cert-criterion-body { display: grid; gap: 12px; padding: 0 16px 16px; }
+.cert-simulator, .cert-sim-panel, .cert-sim-rows { display: grid; gap: 14px; min-width: 0; }
+.cert-simulator > p, .cert-sim-panel > p { margin: 0; line-height: 1.5; }
+.cert-sim-target { display: flex; gap: 8px; }
+.cert-sim-target button { min-height: 42px; padding: 0 16px; border: 1px solid #414750; border-radius: 8px; color: #c4cbd4; background: #20242a; }
+.cert-sim-target button[aria-pressed="true"] { color: #fff; background: #343e4a; border-color: #839ebd; }
+.cert-sim-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cert-sim-summary article, .cert-sim-panel { padding: 18px; border: 1px solid #363b42; border-radius: 12px; background: #1a1d21; }
+.cert-sim-summary article { display: grid; gap: 6px; }
+.cert-sim-summary small, .cert-sim-summary span, .cert-sim-row small { color: #b1b8c2; font-size: 13px; }
+.cert-sim-summary strong { color: #f5f6f7; font-size: 30px; }
+.cert-sim-panel h4 { margin: 0; color: #f0f2f4; font-size: 19px; }
+.cert-sim-panel > button { justify-self: start; }
+.cert-sim-row { display: grid; grid-template-columns: minmax(0, 1fr) 95px; align-items: center; gap: 12px; border-top: 1px solid #343941; padding-top: 12px; }
+.cert-sim-row > div { display: grid; gap: 4px; }
+.cert-sim-row input { width: 100%; min-height: 42px; padding: 8px; border: 1px solid #414750; border-radius: 8px; background: #20242a; color: #f0f2f4; font: inherit; }
+.cert-sim-row input[aria-invalid="true"] { border-color: #e7a5a0; }
+.cert-sim-warning { color: #e7a5a0; }
 @media (max-width: 900px) {
   .cert-criteria-grid { grid-template-columns: 1fr; }
   .cert-reference { align-items: start; flex-direction: column; }
 }
 @media (max-width: 600px) {
   .cert-toolbar { align-items: stretch; flex-direction: column; }
-  .cert-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cert-navigation { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cert-navigation button { padding: 0 5px; font-size: 12px; }
   .cert-shortcuts { grid-template-columns: 1fr; }
+  .cert-sim-summary { grid-template-columns: 1fr; gap: 8px; }
+  .cert-sim-summary article, .cert-sim-panel { padding: 14px; }
   .cert-criterion > summary { align-items: start; flex-wrap: wrap; }
   .cert-evidence-fields { grid-template-columns: 1fr; }
   .club-operations { gap: 17px; }
