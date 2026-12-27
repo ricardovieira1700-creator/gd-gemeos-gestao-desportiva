@@ -15,7 +15,7 @@ export const certificationAreas = [
 export const certificationAccess = [
   { stars: 3, title: "Inscrição dos praticantes no Score ou plataforma de homologação", detail: "Requisito geral de acesso do artigo 7.º. Verificar os registos de todas as equipas." },
   { stars: 3, title: "Verificação das funções dos recursos humanos", detail: "Confirmar as regras de acumulação e as exceções para saúde e nutrição previstas no artigo 7.º." },
-  { stars: 3, title: "Quatro equipas masculinas em escalões distintos de formação inscritas no Score", detail: "Sub-19, 17, 15, 13, 11, 9 ou 7. Nas zonas abrangidas pela exceção do artigo 8.º, confirmar a regra de três equipas." },
+  { stars: 3, title: "Quatro equipas masculinas em escalões distintos de formação inscritas no Score", detail: "Referência 2025/2026, artigo 8.º. O detalhe prevê três escalões superiores e um de base. Nas zonas abrangidas pela exceção, dois superiores e um de base. Confirmar o manual da época." },
   { stars: 4, title: "Equipa sénior masculina inscrita no Score", detail: "Requisito de acesso do artigo 8.º." },
   { stars: 4, title: "Equipas dos escalões superiores inscritas no Score", detail: "A referência 2025/2026 indica uma equipa em cada escalão de Juniores, Juvenis, Iniciados e Infantis. Validar o manual da época." },
   { stars: 4, title: "Equipas dos escalões de base inscritas no Score", detail: "A referência 2025/2026 indica uma equipa em cada escalão de Benjamins, Traquinas e Petizes. Validar o manual da época." },
