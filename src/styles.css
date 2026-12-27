@@ -2310,11 +2310,21 @@ body::before { background: #d7d6d1; height: 2px; }
 .cert-criterion-controls :is(input, select) { width: 100%; min-width: 0; }
 .cert-delete { min-height: 42px; padding: 0 9px; border: 0; color: #e7a5a0; background: transparent; font-size: 13px; font-weight: 650; }
 .cert-empty { display: grid; justify-items: start; gap: 8px; padding: 22px; border: 1px dashed #40464f; border-radius: 12px; }
+.cert-group { display: grid; gap: 12px; }
+.cert-group-heading { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #343941; padding: 8px 0; gap: 10px; }
+.cert-group-heading h4 { margin: 0; color: #e7ebf0; font-size: 17px; }
+.cert-group-heading span { color: #aeb5bf; font-size: 12px; }
+.cert-evidence-fields { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 1.5fr); gap: 10px; }
+.cert-evidence-fields label, .cert-notes { display: grid; gap: 6px; min-width: 0; color: #bdc4cd; font-size: 12px; font-weight: 650; }
+.cert-evidence-fields input, .cert-notes textarea { width: 100%; min-width: 0; border: 1px solid #414750; border-radius: 8px; background: #20242a; color: #f0f2f5; font: inherit; padding: 10px; }
+.cert-evidence-fields select { width: 100%; min-width: 0; }
+.cert-notes textarea { resize: vertical; font-size: 14px; font-weight: 400; }
 @media (max-width: 900px) {
   .cert-criteria-grid { grid-template-columns: 1fr; }
   .cert-reference { align-items: start; flex-direction: column; }
 }
 @media (max-width: 600px) {
+  .cert-evidence-fields { grid-template-columns: 1fr; }
   .club-operations { gap: 17px; }
   .club-operations .ops-page-heading { padding-bottom: 14px; }
   .club-operations .ops-tabs { margin: 0; }
