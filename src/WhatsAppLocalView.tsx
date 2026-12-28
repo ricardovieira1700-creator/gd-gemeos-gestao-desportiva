@@ -4,25 +4,27 @@ import "./whatsapp-local.css";
 import { defaultLocalTemplates, validateLocalTemplate } from "./domain/whatsapp-local-templates.js";
 
 type LocalTemplate = { id: string; name: string; body: string };
-type Member = { id: string; full_name: string; member_type: string; active: boolean };
+type Member = { id: string; full_name: string; member_type: string; active: boolean; member_number: number; athlete_id: string | null; phone: string | null };
 type Recipient = { member_id: string | null; name: string; phone: string; message: string };
 type Job = { id: string; member_id: string | null; is_test: boolean; status: string; reason: string | null; created_at: string };
 type Status = { desired: boolean; state: string; qr: string | null; daily_limit: number; stopped: boolean; jobs: Job[]; consents: Record<string,boolean> };
 const states: Record<string,string> = { offline:"Serviço desligado", disconnected:"Desligado", connecting:"A ligar", qr:"A aguardar leitura do QR", ready:"Ligado", error:"Erro de ligação" };
 const labels: Record<string,string> = { pending:"Em fila", sending:"A enviar", sent:"Enviado", failed:"Falhou", no_whatsapp:"Sem WhatsApp", cancelled:"Cancelado", unknown:"Envio incerto" };
 
-export default function WhatsAppLocalView({client,clubId,members}:{client:SupabaseClient<any>;clubId:string;members:Member[]}) {
+export default function WhatsAppLocalView({client,clubId,members,onContactSaved}:{client:SupabaseClient<any>;clubId:string;members:Member[];onContactSaved:(id:string,phone:string)=>void}) {
   const [tab,setTab]=useState<"connection"|"compose"|"templates"|"consent"|"history">("connection");
   const [status,setStatus]=useState<Status|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState("");
-  const [body,setBody]=useState(""),[audience,setAudience]=useState("all"),[selected,setSelected]=useState<string[]>([]);
+  const [body,setBody]=useState(""),[audience,setAudience]=useState("active"),[selected,setSelected]=useState<string[]>([]),[search,setSearch]=useState("");
   const [phone,setPhone]=useState(""),[limit,setLimit]=useState("50"),[busy,setBusy]=useState(false);
   const [preview,setPreview]=useState<{id:string;recipients:Recipient[]}|null>(null);
   const [templates,setTemplates]=useState<LocalTemplate[]>([]),[chosen,setChosen]=useState("");
   const [editing,setEditing]=useState<string|null>(null),[templateName,setTemplateName]=useState(""),[templateBody,setTemplateBody]=useState("");
   const [deleteId,setDeleteId]=useState<string|null>(null);
   const [consentMember,setConsentMember]=useState(""),[source,setSource]=useState(""),[purpose,setPurpose]=useState("Comunicações do clube por WhatsApp Web");
+  const [contactPhone,setContactPhone]=useState("");
   const consent=(m:Member)=>status?.consents?.[m.id]===true;
-  const associates=members.filter(m=>m.member_type==="associate"&&m.active);
+  const associates=members.filter(m=>m.member_type==="associate"||m.member_type==="athlete"||!!m.athlete_id);
+  const matching=associates.filter(m=>(!search.trim()||` ${m.full_name} ${m.member_number}`.toLocaleLowerCase("pt-PT").includes(search.trim().toLocaleLowerCase("pt-PT"))));
   useEffect(()=>{
     let live=true;
     async function refresh() {
@@ -35,7 +37,7 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
     const timer=setInterval(()=>void refresh().catch(()=>{}),5000);
     return()=>{live=false;clearInterval(timer);};
   },[client,clubId]);
-  useEffect(()=>{setStatus(null);setTab("connection");setPreview(null);setSelected([]);setConsentMember("");setError("");setNotice("");},[clubId]);
+  useEffect(()=>{setStatus(null);setTab("connection");setPreview(null);setSelected([]);setSearch("");setConsentMember("");setError("");setNotice("");},[clubId]);
   async function action(name:string,params:Record<string,unknown>) {
     setBusy(true);setError("");setNotice("");
     try {
@@ -90,13 +92,22 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
       if(data)setStatus(data as Status);
     }
   }
+  async function saveAthletePhone() {
+    const result=await action("wa_local_set_athlete_phone",{p_club:clubId,p_member:consentMember,p_phone:contactPhone});
+    if(result!==null) {
+      setNotice("Contacto guardado. Se o número mudou, regista novamente a autorização.");
+      onContactSaved(consentMember,contactPhone);
+      const {data}=await client.rpc("wa_local_status",{p_club:clubId});
+      if(data)setStatus(data as Status);
+    }
+  }
   async function control(command:string) {
     await action("wa_local_control_action",{p_club:clubId,p_action:command,p_limit:command==="limit"?Number(limit):null});
     if(command==="stop"||command==="disconnect")setPreview(null);
   }
   async function prepare(test=false) {
-    const data=await action("wa_local_preview",{p_club:clubId,p_body:body,p_audience:test?"test":audience,
-      p_ids:test?[]:selected,p_test_phone:test?phone:null});
+    const data=await action("wa_local_preview_filtered",{p_club:clubId,p_body:body,p_audience:test?"test":audience,
+      p_ids:test?[]:selected,p_test_phone:test?phone:null,p_search:test||audience==="selected"?"":search});
     if(data)setPreview(data as {id:string;recipients:Recipient[]});
   }
   async function confirm() {
@@ -165,9 +176,13 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
           <label>Mensagem<textarea rows={5} maxLength={2000} value={body} onChange={e=>{setBody(e.target.value);setPreview(null);}}/></label>
           <small>Usa {"{nome}"} para personalizar a mensagem.</small>
           <label>Destinatários<select value={audience} onChange={e=>{setAudience(e.target.value);setPreview(null);}}>
-            <option value="all">Todos os sócios ativos</option><option value="arrears">Quotas em atraso</option><option value="selected">Seleção manual</option></select></label>
-          {audience==="selected"&&<div className="wa-local-member-list">{associates.map(m=><label key={m.id}><input type="checkbox" disabled={!consent(m)} checked={consent(m)&&selected.includes(m.id)} onChange={e=>{const checked=e.target.checked;setSelected(s=>checked?[...s,m.id]:s.filter(id=>id!==m.id));setPreview(null);}}/><span>{m.full_name}{!consent(m)?" · sem consentimento":""}</span></label>)}</div>}
-          <small>Sócios ativos com consentimento e número português válido são elegíveis.</small>
+            <option value="all">Todos os sócios</option><option value="active">Sócios ativos</option><option value="inactive">Sócios inativos</option>
+            <option value="arrears">Sócios com quotas em atraso</option><option value="regularized">Sócios com quotas regularizadas</option>
+            <option value="birthdays">Sócios aniversariantes de hoje</option><option value="youth_arrears">Atletas com mensalidades em atraso</option>
+            <option value="selected">Seleção individual / múltipla</option></select></label>
+          <label>Pesquisar destinatários<input value={search} onChange={e=>{setSearch(e.target.value);setPreview(null);}} placeholder="Nome ou número de sócio"/></label>
+          {audience==="selected"&&<div className="wa-local-member-list">{matching.map(m=><label key={m.id}><input type="checkbox" disabled={!consent(m)} checked={consent(m)&&selected.includes(m.id)} onChange={e=>{const checked=e.target.checked;setSelected(s=>checked?[...s,m.id]:s.filter(id=>id!==m.id));setPreview(null);}}/><span>{m.full_name}{!consent(m)?" · sem consentimento":""}</span></label>)}</div>}
+          <small>Só entram no envio os destinatários com consentimento e número português válido. Os contactos dos atletas podem ser registados em Consentimentos.</small>
         </div>
         <div className="wa-local-actions"><button type="button" className="button button-primary" disabled={busy||!body.trim()} onClick={()=>void prepare()}>Pré-visualizar envio</button></div>
       </section>
@@ -216,12 +231,17 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
       </section>
     </div>}
     {tab==="consent"&&<div className="wa-local-content"><section className="panel wa-local-panel">
-      <div className="wa-local-heading"><div><h3>Consentimento dos sócios</h3><p>{authorized} de {associates.length} sócios ativos com autorização.</p></div></div>
-      <p className="wa-local-hint">Regista a autorização expressa para o número atual de cada sócio.</p>
+      <div className="wa-local-heading"><div><h3>Consentimento dos destinatários</h3><p>{authorized} de {associates.length} destinatários com autorização.</p></div></div>
+      <p className="wa-local-hint">Regista a autorização expressa para o número atual de cada sócio ou atleta. Para menores, confirma a autorização do responsável pelo contacto.</p>
       <div className="wa-local-fields">
-        <label>Sócio<select value={consentMember} onChange={e=>{setConsentMember(e.target.value);setSource("");}}>
-          <option value="">Escolher sócio</option>{associates.map(m=><option key={m.id} value={m.id}>{m.full_name} · {consent(m)?"Autorizado":"Sem autorização"}</option>)}
+        <label>Sócio ou atleta<select value={consentMember} onChange={e=>{setConsentMember(e.target.value);setSource("");setContactPhone(associates.find(m=>m.id===e.target.value)?.phone??"");}}>
+          <option value="">Escolher destinatário</option>{associates.map(m=><option key={m.id} value={m.id}>{m.full_name} · {consent(m)?"Autorizado":"Sem autorização"}</option>)}
         </select></label>
+        {associates.some(m=>m.id===consentMember&&(m.member_type==="athlete"||!!m.athlete_id))&&<>
+          <label>Contacto autorizado do atleta<input type="tel" value={contactPhone} onChange={e=>setContactPhone(e.target.value)} placeholder="+351…" maxLength={40}/></label>
+          <p className="wa-local-hint">Para menores, indica o contacto do responsável autorizado. Alterar o número invalida as autorizações anteriores.</p>
+          <button type="button" className="button button-secondary" disabled={busy||!contactPhone.trim()} onClick={()=>void saveAthletePhone()}>Guardar contacto</button>
+        </>}
         <label>Origem do registo<input maxLength={250} value={source} onChange={e=>setSource(e.target.value)} placeholder="Ex. formulário assinado"/></label>
         <label>Finalidade<input maxLength={250} value={purpose} onChange={e=>setPurpose(e.target.value)}/></label>
       </div>

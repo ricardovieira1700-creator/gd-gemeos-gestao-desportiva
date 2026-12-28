@@ -1,0 +1,41 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(14);
+do $$ declare c uuid; a uuid; i uuid; y uuid; d uuid; begin
+ insert into public.clubs(name,slug) values('Teste audiências','wa-audience-test') returning id into c;
+ insert into auth.users(id,aud,role,email,encrypted_password,created_at,updated_at) values
+ ('f4900000-0000-4000-8000-000000000001','authenticated','authenticated','audience-admin@example.test','',now(),now());
+ insert into public.profiles(id,club_id,full_name,role) values('f4900000-0000-4000-8000-000000000001',c,'Direção','admin');
+ insert into public.club_members(club_id,full_name,member_type,phone,date_of_birth) values(c,'Ativo','associate','912345678',current_date) returning id into a;
+ insert into public.club_members(club_id,full_name,member_type,phone,active) values(c,'Inativo','associate','913456789',false) returning id into i;
+ insert into public.club_members(club_id,full_name,member_type,phone) values(c,'Atleta','athlete','914567890') returning id into y;
+ insert into public.membership_dues(club_id,member_id,description,amount,due_date) values(c,a,'Quota',10,current_date-2);
+ insert into public.membership_dues(club_id,member_id,description,amount,due_date) values(c,y,'Mensalidade · 2026-12',20,current_date-2) returning id into d;
+ perform set_config('test.a_club',c::text,true),set_config('test.a_active',a::text,true),set_config('test.a_inactive',i::text,true),
+  set_config('test.a_youth',y::text,true),set_config('test.a_due',d::text,true);
+end $$;
+select set_config('request.jwt.claim.sub','f4900000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','all')->'recipients'),0,'sem consentimento');
+select public.wa_local_record_consent(current_setting('test.a_club')::uuid,current_setting('test.a_active')::uuid,true,'formulário','mensagens');
+select public.wa_local_record_consent(current_setting('test.a_club')::uuid,current_setting('test.a_inactive')::uuid,true,'formulário','mensagens');
+select public.wa_local_record_consent(current_setting('test.a_club')::uuid,current_setting('test.a_youth')::uuid,true,'responsável','mensagens');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','all')->'recipients'),2,'todos os sócios');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','active')->'recipients'),1,'ativos');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','inactive')->'recipients'),1,'inativos');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','arrears')->'recipients'),1,'quota em atraso');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','regularized')->'recipients'),0,'sem quotas regularizadas');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','birthdays')->'recipients'),1,'aniversariantes');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','youth_arrears')->'recipients'),1,'mensalidade em atraso');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','selected',array[current_setting('test.a_youth')::uuid])->'recipients'),1,'seleção de atleta');
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','all','{}',null,'Inexistente')->'recipients'),0,'pesquisa');
+reset role;
+insert into public.member_payments(club_id,membership_due_id,amount,method) values(current_setting('test.a_club')::uuid,current_setting('test.a_due')::uuid,20,'cash');
+set local role authenticated;
+select is(jsonb_array_length(public.wa_local_preview_filtered(current_setting('test.a_club')::uuid,'Olá','youth_arrears')->'recipients'),0,'pagamento remove atraso');
+select is(public.wa_local_set_athlete_phone(current_setting('test.a_club')::uuid,current_setting('test.a_youth')::uuid,'915678901'),true,'contacto de atleta atualizado');
+select is((public.wa_local_status(current_setting('test.a_club')::uuid)->'consents'->>current_setting('test.a_youth'))::boolean,false,'mudança de número invalida autorização');
+select is(public.wa_local_record_consent(current_setting('test.a_club')::uuid,current_setting('test.a_youth')::uuid,true,'responsável','mensagens'),true,'nova autorização');
+reset role;
+rollback;

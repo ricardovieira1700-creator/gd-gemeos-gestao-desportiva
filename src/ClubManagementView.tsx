@@ -654,7 +654,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
               </div>
               {whatsappMode === "business"
                 ? <WhatsAppAutomationView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} accessMode={accessMode} />
-                : <WhatsAppLocalView client={client} clubId={clubId} members={members} />}
+                : <WhatsAppLocalView client={client} clubId={clubId} members={members} onContactSaved={(id,phone)=>setMembers(current=>current.map(member=>member.id===id?{...member,phone}:member))} />}
             </div>
           )}
         {accessMode === "admin" && section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} openAlerts={showDeadlines} />}
