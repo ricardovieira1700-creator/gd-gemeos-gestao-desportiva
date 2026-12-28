@@ -696,6 +696,7 @@ function ClubApp({
   onTeamSeasonDeleted: (teamId: string) => void;
 }) {
   const [tab, setTab] = useState<TabId>(() => new URLSearchParams(window.location.search).has("canva") && profile.role === "admin" ? "marketing" : "home");
+  const [clubDeadlinesRequest, setClubDeadlinesRequest] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -861,6 +862,7 @@ function ClubApp({
             <>
               {tab === "home" && profile.role === "admin" && (
                 <DirectionDashboard client={client} clubId={profile.club_id} teams={teamSeasons} onNavigate={(destination, teamId) => {
+                  if (destination === "deadlines") { setClubDeadlinesRequest(true); setTab("clube"); return; }
                   if (teamId && teamId !== teamSeason.id) onTeamSeasonChange(teamId);
                   setTab(destination);
                 }} />
@@ -968,7 +970,7 @@ function ClubApp({
                 />
               )}
               {tab === "clube" && profile.role === "admin" && (
-                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} onTeamSeasonDeleted={onTeamSeasonDeleted} accessMode="admin" />
+                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} onTeamSeasonDeleted={onTeamSeasonDeleted} accessMode="admin" openDeadlines={clubDeadlinesRequest} onDeadlinesOpened={() => setClubDeadlinesRequest(false)} />
               )}
               {tab === "marketing" && profile.role === "admin" && <MarketingView client={client} clubId={profile.club_id} profileId={profile.id} teams={teamSeasons} />}
               {tab === "staff" && profile.role === "admin" && (

@@ -33,13 +33,21 @@ const paymentMethods = [
   { value: "mbway", label: "MB WAY" }, { value: "other", label: "Outro" },
 ];
 
-export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated, onTeamSeasonDeleted, accessMode = "admin" }: {
+export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated, onTeamSeasonDeleted, accessMode = "admin", openDeadlines = false, onDeadlinesOpened }: {
   client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
   onTeamSeasonDeleted?: (teamId: string) => void;
   accessMode?: "admin" | "secretary";
+  openDeadlines?: boolean;
+  onDeadlinesOpened?: () => void;
 }) {
-  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "formacao" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes">(accessMode === "secretary" ? "socios" : "equipas");
+  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "formacao" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes">(openDeadlines && accessMode === "admin" ? "operacoes" : accessMode === "secretary" ? "socios" : "equipas");
+  const [showDeadlines, setShowDeadlines] = useState(openDeadlines);
+  useEffect(() => {
+    if (openDeadlines && accessMode === "admin") {
+      setSection("operacoes"); setShowDeadlines(true); onDeadlinesOpened?.();
+    }
+  }, [openDeadlines, accessMode, onDeadlinesOpened]);
   const [members, setMembers] = useState<Member[]>([]);
   const [athletes, setAthletes] = useState<ClubAthlete[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
@@ -645,7 +653,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
               accessMode={accessMode}
             />
           )}
-          {accessMode === "admin" && section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} />}
+        {accessMode === "admin" && section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} openAlerts={showDeadlines} />}
         </>
       )}
     </div>

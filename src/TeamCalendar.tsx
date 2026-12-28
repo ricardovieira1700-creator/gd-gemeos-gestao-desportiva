@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import ActionDialog from "./ActionDialog";
 
 export type CalendarEvent = {
@@ -52,6 +53,7 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
   const [training, setTraining] = useState(true);
   const [matches, setMatches] = useState(true);
   const [selected, setSelected] = useState<CalendarEvent | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
   const first = view === "month" ? monday(startOfMonth(date)) : view === "day" ? date : monday(date);
   const days = Array.from({length: view === "month" ? 42 : view === "day" ? 1 : 7}, (_, i) => addDays(first,i));
   const filtered = useMemo(() => events.filter(e => (e.kind === "training" ? training : matches) && Number.isFinite(new Date(e.start).getTime()))
@@ -74,6 +76,14 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
   const minHour = timed.length ? Math.max(0, Math.min(...timed.map(e => new Date(e.start).getHours())) - 1) : 8;
   const maxHour = Math.min(24, Math.max(minHour + 4, ...timed.map(e => Math.ceil((e.end ? minutes(new Date(e.end)) : minutes(new Date(e.start))+60)/60) + 1)));
   const hours = Array.from({length: Math.max(1,maxHour-minHour)},(_,i)=>minHour+i);
+  function printCalendar() {
+    setPrintOpen(true);
+    const reset = () => setPrintOpen(false);
+    window.addEventListener("afterprint", reset, { once: true });
+    window.setTimeout(() => {
+      try { window.print(); } finally { window.setTimeout(reset, 120000); }
+    }, 100);
+  }
   function card(e: CalendarEvent, style?: React.CSSProperties) {
     return <button key={e.kind+e.id} type="button" className={"tc-event tc-"+e.kind} style={style} onClick={() => setSelected(e)}>
       <b>{timeText(e)}</b><span>{e.title}</span>{e.venue && <small>{e.venue}</small>}
@@ -81,7 +91,7 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
   }
   return <section className="panel team-calendar" aria-label="Calendário da equipa">
     <div className="tc-heading"><div><p className="eyebrow">{teamName}</p><h2>Calendário</h2></div>
-      <div className="tc-actions"><button className="button button-secondary button-small" onClick={() => window.print()}>Imprimir</button>
+      <div className="tc-actions"><button className="button button-secondary button-small" onClick={printCalendar}>Imprimir</button>
       <button className="button button-secondary button-small" onClick={() => exportCalendar(filtered,teamName)}>Exportar iCalendar</button></div></div>
     <div className="tc-filters"><span>Mostrar</span>
       <label><input type="checkbox" checked={training} onChange={e => setTraining(e.target.checked)} /> Treinos</label>
@@ -124,6 +134,17 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
           }))}</div>;
         })}
       </div></div>}
+    {printOpen && createPortal(<div className="calendar-print-root" aria-hidden="true">
+      <header><img src="/gd-gemeos-logo.png" alt="" /><div><small>Grupo Desportivo de Gémeos</small><h1>Calendário</h1><p>{teamName}</p></div></header>
+      <h2>{heading}</h2>
+      {visibleEvents.length ? days.map(d => {
+        const entries = byDay.get(key(d)) ?? [];
+        return entries.length > 0 && <section key={key(d)}><h3>{format(d, { weekday: "long", day: "numeric", month: "long" })}</h3>
+          <table><thead><tr><th>Hora</th><th>Atividade</th><th>Local</th></tr></thead><tbody>
+            {entries.map(e => <tr key={e.kind+e.id}><td>{timeText(e)}</td><td>{e.kind === "training" ? "Treino" : "Jogo"} · {e.title}</td><td>{e.venue || "Por definir"}</td></tr>)}
+          </tbody></table></section>;
+      }) : <p>Sem eventos neste período.</p>}
+    </div>, document.body)}
     {selected && <ActionDialog label={selected.title} onClose={() => setSelected(null)}><div className="tc-detail">
       <p className="eyebrow">{selected.kind === "training" ? "Treino" : "Jogo"}</p><h2>{selected.title}</h2>
       <p>{format(new Date(selected.start),{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</p>

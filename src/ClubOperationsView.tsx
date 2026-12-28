@@ -7,6 +7,7 @@ import { certificationAccess, certificationAreas, certificationDocumentChecks, c
 import { certificationSimulation } from "./domain/certification-simulation.js";
 import { certificationMonitor } from "./domain/certification-monitor.js";
 import { downloadCertificationReport } from "./domain/certification-report";
+import { lisbonDay } from "./domain/deadline-alerts.js";
 
 type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
 type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
@@ -40,10 +41,15 @@ const expenseCategories = [{ value: "equipment", label: "Equipamento" }, { value
 const revenueCategories = [{ value: "sponsorship", label: "Patrocínio" }, { value: "donation", label: "Donativo" }, { value: "subsidy", label: "Subsídio" }, { value: "event", label: "Evento" }, { value: "sales", label: "Vendas" }, { value: "other", label: "Outro" }];
 const paymentMethods = [{ value: "transfer", label: "Transferência" }, { value: "cash", label: "Dinheiro" }, { value: "mbway", label: "MB WAY" }, { value: "card", label: "Cartão" }, { value: "other", label: "Outro" }];
 
-export default function ClubOperationsView({ client, clubId, profileId, teamSeasons }: {
-  client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
+export default function ClubOperationsView({ client, clubId, profileId, teamSeasons, openAlerts = false }: {
+  client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[]; openAlerts?: boolean;
 }) {
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>(openAlerts ? "alerts" : "overview");
+  const [todayKey, setTodayKey] = useState(() => lisbonDay());
+  useEffect(() => {
+    const timer = window.setInterval(() => setTodayKey(lisbonDay()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -138,7 +144,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   const totalPending = dueRows.reduce((sum, item) => sum + Math.max(0, item.amount - (paymentsByDue.get(item.id) ?? 0)), 0);
   const totalExpenses = expenses.reduce((sum, item) => sum + item.amount, 0);
   const activeSponsorValue = sponsors.filter((item) => item.status === "active").reduce((sum, item) => sum + (item.amount ?? 0), 0);
-  const alerts = useMemo(() => buildAlerts({ dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors }), [dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors]);
+  const alerts = useMemo(() => buildAlerts({ dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors, todayKey }), [dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors, todayKey]);
   const visibleAlerts = alerts.filter((item) => !dismissedAlerts.includes(item.key));
   const visibleCriteria = criteria.filter((item) => !certSeasonFilter || item.season_id === certSeasonFilter);
   const teamLabel = (id: string | null) => id ? teamSeasons.find((item) => item.id === id)?.teams?.name ?? "Equipa" : "Todo o clube";
@@ -675,17 +681,17 @@ function AlertRow({ alert, onDismiss }: { alert: Alert; onDismiss: () => void })
 }
 function EmptyState({ title, detail }: { title: string; detail: string }) { return <div className="ops-empty"><strong>{title}</strong><span>{detail}</span></div>; }
 
-function buildAlerts({ dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors }: {
+function buildAlerts({ dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors, todayKey }: {
   dueRows: Due[]; paymentsByDue: Map<string, number>; documents: ClubDocument[]; registrationAlerts: RegistrationAlert[];
-  athleteDocumentAlerts: AthleteDocumentAlert[]; matchAlerts: MatchAlert[]; maintenance: Maintenance[]; bookings: Booking[]; criteria: Criterion[]; sponsors: Sponsor[];
+  athleteDocumentAlerts: AthleteDocumentAlert[]; matchAlerts: MatchAlert[]; maintenance: Maintenance[]; bookings: Booking[]; criteria: Criterion[]; sponsors: Sponsor[]; todayKey: string;
 }): Alert[] {
-  const alerts: Alert[] = []; const now = new Date(); const todayKey = today();
+  const alerts: Alert[] = []; const now = new Date();
   const daysUntil = (date: string) => Math.round((new Date(`${date}T12:00:00`).getTime() - new Date(`${todayKey}T12:00:00`).getTime()) / 86400000);
   for (const due of dueRows) {
     const balance = due.amount - (paymentsByDue.get(due.id) ?? 0); const days = daysUntil(due.due_date);
     if (balance > 0 && days <= 7) alerts.push({ key: `due:${due.id}`, title: days < 0 ? "Quota em atraso" : days === 0 ? "Quota vence hoje" : "Quota a vencer", detail: `${due.description} · ${money(balance)} ainda por receber`, date: formatDate(due.due_date), kind: days < 0 ? "urgent" : "upcoming" });
   }
-  for (const document of documents) if (document.expires_on && daysUntil(document.expires_on) <= 30) alerts.push({ key: `clubdoc:${document.id}`, title: daysUntil(document.expires_on) < 0 ? "Documento do clube expirado" : "Documento do clube a expirar", detail: document.title, date: formatDate(document.expires_on), kind: daysUntil(document.expires_on) < 0 ? "urgent" : "upcoming" });
+  for (const document of documents) if (document.expires_on && daysUntil(document.expires_on) <= 30) alerts.push({ key: `clubdoc:${document.id}:${document.expires_on}`, title: daysUntil(document.expires_on) < 0 ? "Documento do clube expirado" : "Documento do clube a expirar", detail: document.title, date: formatDate(document.expires_on), kind: daysUntil(document.expires_on) < 0 ? "urgent" : "upcoming" });
   for (const registration of registrationAlerts) {
     const athlete = Array.isArray(registration.athlete) ? registration.athlete[0]?.full_name : registration.athlete?.full_name;
     if (registration.federation_status !== "active") alerts.push({ key: `federation:${registration.id}`, title: "Estado de inscrição federativa", detail: `${athlete ?? "Atleta"} · ${registration.federation_status === "pending" ? "por confirmar" : registration.federation_status}`, date: "Verificar", kind: registration.federation_status === "expired" || registration.federation_status === "suspended" ? "urgent" : "upcoming" });

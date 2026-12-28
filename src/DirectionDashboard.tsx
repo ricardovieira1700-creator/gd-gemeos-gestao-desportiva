@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import DashboardIcon from "./DashboardIcon";
 import ClubPhotoGallery from "./ClubPhotoGallery";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { deadlineAlerts, lisbonDay } from "./domain/deadline-alerts.js";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
-type Destination = "plantel" | "agenda" | "clube" | "staff";
+type Destination = "plantel" | "agenda" | "clube" | "deadlines" | "staff";
 type Registration = { id: string; athlete_id: string; team_season_id: string; registration_expires_on: string | null; medical_exam_expires_on: string | null };
 type Event = { id: string; team_season_id: string; date: string; title: string; status?: string };
 type Due = { id: string; amount: number; due_date: string };
@@ -38,6 +39,12 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [deadlines, setDeadlines] = useState<{ documents: { id: string; title: string; expires_on: string | null }[]; criteria: { id: string; title: string; due_on: string | null; status: string }[] }>({ documents: [], criteria: [] });
+  const [todayKey, setTodayKey] = useState(() => lisbonDay());
+  useEffect(() => {
+    const timer = window.setInterval(() => setTodayKey(lisbonDay()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   const teamKey = teams.map((team) => team.id).sort().join(",");
   useEffect(() => {
     let active = true;
@@ -55,6 +62,8 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
         collect<Payment>((a,b) => client.from("member_payments").select("membership_due_id,amount").eq("club_id", clubId).order("id").range(a,b)),
         collect<Expense>((a,b) => client.from("club_expenses").select("amount,paid_at").eq("club_id", clubId).order("id").range(a,b)),
         collect<{ amount: number; received_on: string | null }>((a,b) => client.from("club_revenues").select("amount,received_on").eq("club_id", clubId).order("id").range(a,b)),
+        collect<{ id: string; title: string; expires_on: string | null }>((a,b) => client.from("club_documents").select("id,title,expires_on").eq("club_id", clubId).not("expires_on","is",null).order("id").range(a,b)),
+        collect<{ id: string; title: string; due_on: string | null; status: string }>((a,b) => client.from("club_certification_criteria").select("id,title,due_on,status").eq("club_id", clubId).not("due_on","is",null).order("id").range(a,b)),
       ]);
       if (!active) return;
       if (results.some((r) => r.status === "rejected")) setError("Alguns dados não foram carregados. Tenta atualizar o painel.");
@@ -63,6 +72,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
       };
       const trainings = value<{ id: string; team_season_id: string; starts_at: string; title: string }>(1);
       const matches = value<{ id: string; team_season_id: string; kickoff_at: string; opponent: string; status: string }>(2);
+      setDeadlines({ documents: value(7), criteria: value(8) });
       setData({ registrations: value<Registration>(0), dues: value<Due>(3), payments: value<Payment>(4), expenses: value<Expense>(5), revenues: value<{ amount: number; received_on: string | null }>(6),
         events: [...trainings.map(t => ({ ...t, date: t.starts_at })), ...matches.filter(m => m.status !== "finished").map(m => ({ ...m, date: m.kickoff_at, title: "Jogo vs. " + m.opponent }))].sort((a,b) => a.date.localeCompare(b.date)) });
       setLoading(false);
@@ -90,6 +100,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
   }, [data]);
   const teamName = (id: string) => teams.find(t => t.id === id)?.teams?.name ?? "Equipa";
   const season = [...new Set(teams.map(t => t.seasons?.name).filter(Boolean))].join(" · ");
+  const deadlineRows = useMemo(() => deadlineAlerts(deadlines.documents, deadlines.criteria, todayKey), [deadlines, todayKey]);
   return <div className="page-stack direction-dashboard">
     <section className="welcome-row">
       <img className="dashboard-field" src="/gd-clube-campo.jpg" alt="" aria-hidden="true" />
@@ -110,6 +121,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
         </section>
         <section className="panel dashboard-alerts"><div className="panel-heading"><div><p className="eyebrow">Atenção</p><h2>Alertas</h2></div></div>
           <div className="upcoming-list">
+            {deadlineRows.slice(0, 5).map(a => <button key={a.key} className="direction-row" onClick={() => onNavigate("deadlines")}><span><b>{a.title}</b><small>{a.area} · {a.days < 0 ? "Prazo vencido" : a.days === 0 ? "Vence hoje" : "Vence em " + a.days + " dias"} · {dateLabel(a.date)}</small></span><span>→</span></button>)}
             <button className="direction-row" onClick={() => onNavigate("clube")}><span><b>{error ? "—" : summary.overdue.length} quotas em atraso</b><small>Consultar gestão financeira</small></span><span>→</span></button>
             <div className="direction-row"><span><b>{error ? "—" : summary.expiring.length} inscrições com prazo a verificar</b><small>Exames ou inscrições vencidos ou a vencer em 30 dias</small></span></div>
           </div>

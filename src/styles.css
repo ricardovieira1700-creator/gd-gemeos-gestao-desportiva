@@ -1798,9 +1798,27 @@ select option { color: #eee; background: #1b1b1b; }
 .squad-preview-paper td, .squad-preview-paper th { border: 1px solid #999; padding: 7px; text-align: left; }
 @media print {
   body.printing-squad #root, body.printing-squad .squad-preview-controls { display: none !important; }
+  body.printing-squad .squad-preview-overlay, body.printing-squad .squad-preview-overlay * { visibility: visible !important; }
   body.printing-squad .squad-preview-overlay { position: static; overflow: visible; padding: 0; background: white; }
   body.printing-squad .squad-preview-paper { max-width: none; margin: 0; padding: 0; }
   body.printing-squad .squad-preview-paper tr { break-inside: avoid; }
+}
+.calendar-print-root { display: none; }
+@media print {
+  body:has(> .calendar-print-root) > :not(.calendar-print-root) { display: none !important; }
+  .calendar-print-root, .calendar-print-root * { visibility: visible !important; }
+  .calendar-print-root { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; color: #17212b; background: white; font: 10pt Arial, sans-serif; }
+  .calendar-print-root header { display: flex; align-items: center; gap: 6mm; padding-bottom: 5mm; border-bottom: 2pt solid #273440; }
+  .calendar-print-root header img { width: 18mm; height: 18mm; object-fit: contain; }
+  .calendar-print-root h1, .calendar-print-root h2, .calendar-print-root h3, .calendar-print-root p { color: #17212b; margin: 2mm 0; }
+  .calendar-print-root h1 { font-size: 20pt; }
+  .calendar-print-root h2 { font-size: 14pt; margin-top: 5mm; }
+  .calendar-print-root h3 { font-size: 11pt; margin-top: 4mm; break-after: avoid; }
+  .calendar-print-root table { border-collapse: collapse; width: 100%; }
+  .calendar-print-root th, .calendar-print-root td { padding: 2.5mm; text-align: left; border-bottom: .5pt solid #b9c1c9; }
+  .calendar-print-root th { background: #e7ebef; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .calendar-print-root tr { break-inside: avoid; }
+  .calendar-print-root thead { display: table-header-group; }
 }
 .squad-paper-header { display: flex; align-items: center; gap: 18px; border-bottom: 2px solid #222b35; padding-bottom: 16px; }
 .squad-paper-header img { width: 76px; height: 76px; object-fit: contain; }
@@ -2219,6 +2237,8 @@ body::before { background: #d7d6d1; height: 2px; }
 }
 @media (max-width: 720px) {
   .direction-dashboard .welcome-row, .coach-dashboard .welcome-row { padding: 12px 0 18px; align-items: flex-start; }
+  .direction-dashboard .stats-grid .stat-card:first-child > strong,
+  .coach-dashboard .stats-grid .stat-card:first-child > strong { display: block; margin: 10px 0 5px; }
   .direction-dashboard .welcome-row h1, .coach-dashboard .welcome-row h1 { font-size: clamp(30px, 8vw, 43px); }
   .direction-dashboard .stat-card, .coach-dashboard .stat-card { min-height: 105px; padding: 12px; }
   .direction-dashboard .panel, .coach-dashboard .panel { padding: 15px; }
