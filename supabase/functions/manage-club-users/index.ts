@@ -56,6 +56,13 @@ function normalizeEmail(value: unknown): string {
   return value.trim().toLowerCase();
 }
 
+function passwordLink(tokenHash: string, type: "invite" | "recovery"): string {
+  const link = new URL(`${siteUrl}/`);
+  link.searchParams.set("token_hash", tokenHash);
+  link.searchParams.set("type", type);
+  return link.toString();
+}
+
 type Body = {
   action?: unknown;
   club_id?: unknown;
@@ -162,13 +169,21 @@ Deno.serve(async (request: Request) => {
       if (!new Set(["coach", "coordinator"]).has(role) && teamSeasonIds.length > 0) {
         fail("Só treinadores e coordenadores podem ser associados a equipas.");
       }
-      const redirectTo = `${siteUrl}/`;
-      const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
-      if (inviteError || !inviteData.user) {
-        console.error("Invitation failed for a club user.", inviteError?.message);
-        fail("Não foi possível enviar o convite. Confirma se este email já tem conta no clube e tenta novamente.", 409);
+      if (teamSeasonIds.length > 0) {
+        const { data: teams, error: teamsError } = await admin.from("team_seasons")
+          .select("id, teams!inner(club_id)").in("id", teamSeasonIds).eq("teams.club_id", clubId);
+        if (teamsError || teams?.length !== teamSeasonIds.length) {
+          fail("Uma ou mais equipas não pertencem a este clube.");
+        }
       }
-      const userId = inviteData.user.id;
+      // Creating the Auth user first lets Auth enforce email uniqueness. Only
+      // this newly created user may be removed if a subsequent step fails.
+      const { data: created, error: createError } = await admin.auth.admin.createUser({ email, email_confirm: false });
+      if (createError || !created.user) {
+        console.error("Auth user creation failed.", createError?.message);
+        fail("Não foi possível criar a conta. Confirma se este email já tem conta.", 409);
+      }
+      const userId = created.user.id;
       const { error: profileError } = await admin.from("profiles").insert({
         id: userId, club_id: clubId, full_name: fullName, role, is_active: true,
       });
@@ -188,7 +203,18 @@ Deno.serve(async (request: Request) => {
           fail("Uma das equipas selecionadas não pertence ao clube. O convite foi cancelado.");
         }
       }
-      return jsonResponse({ success: true }, 200, headers);
+      // The app URL is safe to preview. Verification happens only after the
+      // recipient explicitly confirms in the app.
+      const { data: inviteData, error: inviteError } = await admin.auth.admin.generateLink({
+        type: "invite", email, options: { redirectTo: `${siteUrl}/` },
+      });
+      if (inviteError || inviteData.user?.id !== userId || !inviteData.properties?.hashed_token) {
+        await admin.from("profiles").delete().eq("id", userId);
+        await admin.auth.admin.deleteUser(userId);
+        console.error("Invitation link could not be generated.", inviteError?.message);
+        fail("Não foi possível gerar o convite. Tenta novamente.", 502);
+      }
+      return jsonResponse({ success: true, link: passwordLink(inviteData.properties.hashed_token, "invite") }, 200, headers);
     }
 
     if (body.action === "update" || body.action === "set_active") {
@@ -257,14 +283,12 @@ Deno.serve(async (request: Request) => {
       const { data: authData, error: authError } = await admin.auth.admin.getUserById(target.id);
       const email = authData.user?.email;
       if (authError || !email) fail("Não foi possível localizar o email da conta.", 404);
-      const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({ type: "recovery", email });
+      const linkType = authData.user?.email_confirmed_at ? "recovery" : "invite";
+      const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({ type: linkType, email });
       if (linkError || !linkData?.properties?.hashed_token || linkData.user?.id !== target.id) {
         fail("Não foi possível gerar a ligação de acesso. Tenta novamente.", 502);
       }
-      const link = new URL(`${siteUrl}/`);
-      link.searchParams.set("token_hash", linkData.properties.hashed_token);
-      link.searchParams.set("type", "recovery");
-      return jsonResponse({ link: link.toString() }, 200, headers);
+      return jsonResponse({ link: passwordLink(linkData.properties.hashed_token, linkType) }, 200, headers);
     }
 
     if (body.action === "send_password_reset") {
@@ -274,15 +298,13 @@ Deno.serve(async (request: Request) => {
       const { data: authData, error: authError } = await admin.auth.admin.getUserById(target.id);
       const email = authData.user?.email;
       if (authError || !email) fail("Não foi possível localizar o email da conta.", 404);
-      const recoveryClient = createClient(supabaseUrl, publishableKey, {
-        auth: { autoRefreshToken: false, persistSession: false },
-      });
-      const { error: resetError } = await recoveryClient.auth.resetPasswordForEmail(email, { redirectTo: `${siteUrl}/` });
-      if (resetError) {
-        console.error("Password recovery email could not be sent.", resetError.message);
-        fail("Não foi possível enviar o email de recuperação.", 502);
+      const linkType = authData.user?.email_confirmed_at ? "recovery" : "invite";
+      const { data: linkData, error: resetError } = await admin.auth.admin.generateLink({ type: linkType, email });
+      if (resetError || !linkData?.properties?.hashed_token || linkData.user?.id !== target.id) {
+        console.error("Password recovery link could not be generated.", resetError?.message);
+        fail("Não foi possível gerar a ligação de recuperação.", 502);
       }
-      return jsonResponse({ success: true }, 200, headers);
+      return jsonResponse({ success: true, link: passwordLink(linkData.properties.hashed_token, linkType) }, 200, headers);
     }
 
     fail("Operação desconhecida.");
