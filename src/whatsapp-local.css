@@ -49,3 +49,22 @@
   .wa-local-actions .button { flex: 1 1 140px; }
   .wa-local-fields input:not([type="checkbox"]), .wa-local-fields select, .wa-local-fields textarea, .wa-local-settings input { font-size: 16px; }
 }
+.wa-local-template-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.wa-local-template-picker label { display: grid; flex: 1 1 230px; gap: 7px; color: #ddd; font-size: 14px; font-weight: 600; min-width: 0; }
+.wa-local-template-picker select { width: 100%; min-width: 0; min-height: 44px; }
+.wa-local-template-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%, 290px),1fr)); }
+.wa-local-template-card { display: grid; align-content: start; gap: 12px; padding: 15px; border: 1px solid #393939; border-radius: 8px; background: #1c1c1c; min-width: 0; }
+.wa-local-template-card p { margin: 6px 0 0; color: #bcbcbc; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .wa-local-template-picker .button { width: 100%; }
+  .wa-local-template-picker select { font-size: 16px; }
+}
+.wa-local-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 600px) {
+  .wa-local-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .wa-local-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .wa-local-tabs button { grid-column: span 2; padding-inline: 3px; }
+  .wa-local-tabs button:nth-last-child(-n+2) { grid-column: span 3; }
+}

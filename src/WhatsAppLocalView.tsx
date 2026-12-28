@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "./whatsapp-local.css";
+import { defaultLocalTemplates, validateLocalTemplate } from "./domain/whatsapp-local-templates.js";
 
+type LocalTemplate = { id: string; name: string; body: string };
 type Member = { id: string; full_name: string; member_type: string; active: boolean };
 type Recipient = { member_id: string | null; name: string; phone: string; message: string };
 type Job = { id: string; member_id: string | null; is_test: boolean; status: string; reason: string | null; created_at: string };
@@ -10,11 +12,14 @@ const states: Record<string,string> = { offline:"Serviço desligado", disconnect
 const labels: Record<string,string> = { pending:"Em fila", sending:"A enviar", sent:"Enviado", failed:"Falhou", no_whatsapp:"Sem WhatsApp", cancelled:"Cancelado", unknown:"Envio incerto" };
 
 export default function WhatsAppLocalView({client,clubId,members}:{client:SupabaseClient<any>;clubId:string;members:Member[]}) {
-  const [tab,setTab]=useState<"connection"|"compose"|"consent"|"history">("connection");
+  const [tab,setTab]=useState<"connection"|"compose"|"templates"|"consent"|"history">("connection");
   const [status,setStatus]=useState<Status|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [body,setBody]=useState(""),[audience,setAudience]=useState("all"),[selected,setSelected]=useState<string[]>([]);
   const [phone,setPhone]=useState(""),[limit,setLimit]=useState("50"),[busy,setBusy]=useState(false);
   const [preview,setPreview]=useState<{id:string;recipients:Recipient[]}|null>(null);
+  const [templates,setTemplates]=useState<LocalTemplate[]>([]),[chosen,setChosen]=useState("");
+  const [editing,setEditing]=useState<string|null>(null),[templateName,setTemplateName]=useState(""),[templateBody,setTemplateBody]=useState("");
+  const [deleteId,setDeleteId]=useState<string|null>(null);
   const [consentMember,setConsentMember]=useState(""),[source,setSource]=useState(""),[purpose,setPurpose]=useState("Comunicações do clube por WhatsApp Web");
   const consent=(m:Member)=>status?.consents?.[m.id]===true;
   const associates=members.filter(m=>m.member_type==="associate"&&m.active);
@@ -39,6 +44,42 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
       return data;
     } catch(e) {setError(e instanceof Error?e.message:"Não foi possível concluir a operação.");return null;}
     finally {setBusy(false);}
+  }
+  async function loadTemplates() {
+    const {data,error}=await client.from("wa_local_templates").select("id,name,body").eq("club_id",clubId).order("name");
+    if(error){setError("Não foi possível carregar os modelos personalizados.");return;}
+    setTemplates((data??[]) as LocalTemplate[]);
+  }
+  useEffect(()=>{
+    let live=true;
+    void client.from("wa_local_templates").select("id,name,body").eq("club_id",clubId).order("name").then(({data,error})=>{
+      if(!live)return;
+      if(error){setError("Não foi possível carregar os modelos personalizados.");return;}
+      setTemplates((data??[]) as LocalTemplate[]);
+    });
+    return()=>{live=false;};
+  },[client,clubId]);
+  useEffect(()=>{setTemplates([]);setChosen("");setEditing(null);setTemplateName("");setTemplateBody("");setDeleteId(null);},[clubId]);
+  function editTemplate(t?:LocalTemplate, preset=false) {
+    setEditing(t&&!preset?t.id:null);setTemplateName(t?.name??"");setTemplateBody(t?.body??"");
+    setDeleteId(null);setError("");setNotice("");
+  }
+  async function saveTemplate() {
+    const problem=validateLocalTemplate(templateName,templateBody);
+    if(problem){setError(problem);return;}
+    const result=await action("wa_local_template_save",{p_club:clubId,p_id:editing,p_name:templateName,p_body:templateBody});
+    if(result){setNotice("Modelo guardado.");setEditing(null);setTemplateName("");setTemplateBody("");await loadTemplates();}
+  }
+  async function deleteTemplate() {
+    if(!deleteId)return;
+    const result=await action("wa_local_template_delete",{p_club:clubId,p_id:deleteId});
+    if(result){if(chosen==="custom:"+deleteId)setChosen("");if(editing===deleteId)editTemplate();
+      setDeleteId(null);setNotice("Modelo eliminado.");await loadTemplates();}
+  }
+  function applyTemplate() {
+    const t=chosen.startsWith("default:")?defaultLocalTemplates.find(x=>x.id===chosen.slice(8)):
+      templates.find(x=>x.id===chosen.slice(7));
+    if(t){setBody(t.body);setPreview(null);setNotice("Modelo aplicado. Podes editar a mensagem antes de enviar.");}
   }
   async function recordConsent(optedIn:boolean) {
     const result=await action("wa_local_record_consent",{p_club:clubId,p_member:consentMember,p_opted_in:optedIn,p_source:source,p_purpose:purpose});
@@ -65,7 +106,7 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
   }
   const ready=status?.state==="ready";
   const qr=status?.qr&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(status.qr)?status.qr:null;
-  const tabs=[["connection","Ligação"],["compose","Enviar mensagem"],["consent","Consentimentos"],["history","Histórico"]] as const;
+  const tabs=[["connection","Ligação"],["compose","Enviar mensagem"],["templates","Modelos"],["consent","Consentimentos"],["history","Histórico"]] as const;
   const authorized=associates.filter(consent).length;
   return <section className="wa-local" aria-label="WhatsApp Web">
     <header className="wa-local-header">
@@ -112,6 +153,14 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
       <section className="panel wa-local-panel">
         <div className="wa-local-heading"><div><h3>Preparar mensagem</h3><p>Escolhe os destinatários e revê o texto antes de enviar.</p></div></div>
         {!ready&&<p className="wa-local-hint">Liga o número na área Ligação antes de confirmar envios.</p>}
+        <div className="wa-local-template-picker">
+          <label>Mensagem pré-definida<select value={chosen} onChange={e=>setChosen(e.target.value)}>
+            <option value="">Escolher modelo</option>
+            <optgroup label="Modelos do clube">{defaultLocalTemplates.map(t=><option key={t.id} value={"default:"+t.id}>{t.name}</option>)}</optgroup>
+            {!!templates.length&&<optgroup label="Modelos personalizados">{templates.map(t=><option key={t.id} value={"custom:"+t.id}>{t.name}</option>)}</optgroup>}
+          </select></label>
+          <button type="button" className="button button-secondary" disabled={!chosen} onClick={applyTemplate}>Aplicar modelo</button>
+        </div>
         <div className="wa-local-fields">
           <label>Mensagem<textarea rows={5} maxLength={2000} value={body} onChange={e=>{setBody(e.target.value);setPreview(null);}}/></label>
           <small>Usa {"{nome}"} para personalizar a mensagem.</small>
@@ -133,6 +182,38 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
         <div className="wa-local-actions"><button type="button" className="button button-primary" disabled={busy||!ready||!preview.recipients.length} onClick={()=>void confirm()}>Confirmar e colocar em fila</button>
           <button type="button" className="button button-secondary" onClick={()=>setPreview(null)}>Cancelar</button></div>
       </section>}
+    </div>}
+    {tab==="templates"&&<div className="wa-local-content">
+      <section className="panel wa-local-panel">
+        <div className="wa-local-heading"><div><h3>Modelos pré-definidos</h3><p>Escolhe um texto e adapta-o antes do envio.</p></div></div>
+        <div className="wa-local-template-list">{defaultLocalTemplates.map(t=><article className="wa-local-template-card" key={t.id}>
+          <div><strong>{t.name}</strong><p>{t.body}</p></div>
+          <div className="wa-local-actions"><button type="button" className="button button-secondary" onClick={()=>{setChosen("default:"+t.id);setBody(t.body);setPreview(null);setTab("compose");setNotice("Modelo aplicado.");}}>Usar modelo</button>
+            <button type="button" className="button button-secondary" onClick={()=>editTemplate(t,true)}>Criar cópia</button></div>
+        </article>)}</div>
+      </section>
+      <section className="panel wa-local-panel">
+        <div className="wa-local-heading"><div><h3>Modelos personalizados</h3><p>Guardados para a equipa de gestão do clube.</p></div></div>
+        {templates.length?<div className="wa-local-template-list">{templates.map(t=><article className="wa-local-template-card" key={t.id}>
+          <div><strong>{t.name}</strong><p>{t.body}</p></div>
+          <div className="wa-local-actions">
+            <button type="button" className="button button-secondary" onClick={()=>{setChosen("custom:"+t.id);setBody(t.body);setPreview(null);setTab("compose");setNotice("Modelo aplicado.");}}>Usar modelo</button>
+            <button type="button" className="button button-secondary" onClick={()=>editTemplate(t)}>Editar</button>
+            <button type="button" className="button button-secondary" onClick={()=>setDeleteId(t.id)}>Eliminar</button>
+          </div>
+          {deleteId===t.id&&<div className="wa-local-actions"><span>Eliminar este modelo?</span>
+            <button type="button" className="button button-secondary" disabled={busy} onClick={()=>void deleteTemplate()}>Confirmar</button>
+            <button type="button" className="button button-secondary" onClick={()=>setDeleteId(null)}>Cancelar</button></div>}
+        </article>)}</div>:<p className="wa-local-hint">Ainda não existem modelos personalizados.</p>}
+        <div className="wa-local-fields">
+          <h4>{editing?"Editar modelo":"Criar modelo"}</h4>
+          <label>Nome do modelo<input maxLength={80} value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder="Ex. Aviso de assembleia"/></label>
+          <label>Texto<textarea rows={4} maxLength={2000} value={templateBody} onChange={e=>setTemplateBody(e.target.value)}/></label>
+          <small>Usa {"{nome}"} para personalizar.</small>
+        </div>
+        <div className="wa-local-actions"><button type="button" className="button button-primary" disabled={busy||!templateName.trim()||!templateBody.trim()} onClick={()=>void saveTemplate()}>Guardar modelo</button>
+          {(editing||templateName||templateBody)&&<button type="button" className="button button-secondary" onClick={()=>editTemplate()}>Limpar formulário</button>}</div>
+      </section>
     </div>}
     {tab==="consent"&&<div className="wa-local-content"><section className="panel wa-local-panel">
       <div className="wa-local-heading"><div><h3>Consentimento dos sócios</h3><p>{authorized} de {associates.length} sócios ativos com autorização.</p></div></div>
