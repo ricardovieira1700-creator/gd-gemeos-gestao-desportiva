@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
 import { certificationAccess, certificationAreas, certificationDocumentChecks, certificationPreparation, certificationSource } from "./domain/certification-reference";
 import { certificationSimulation } from "./domain/certification-simulation.js";
+import { certificationMonitor } from "./domain/certification-monitor.js";
+import { downloadCertificationReport } from "./domain/certification-report";
 
 type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
 type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
@@ -67,7 +69,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   const [matchAlerts, setMatchAlerts] = useState<MatchAlert[]>([]);
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [certSeasonFilter, setCertSeasonFilter] = useState(() => seasonOptions(teamSeasons)[0]?.id ?? "");
-  const [certView, setCertView] = useState<"overview" | "preparation" | "requirements" | "simulation">("overview");
+  const [certView, setCertView] = useState<"overview" | "preparation" | "requirements" | "simulation" | "documents">("overview");
   const teamIds = useMemo(() => teamSeasons.map((item) => item.id), [teamSeasons]);
 
   useEffect(() => {
@@ -457,7 +459,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         </section>
         <div className="cert-toolbar">
           <label>Época<select value={certSeasonFilter} onChange={(event) => setCertSeasonFilter(event.target.value)}><option value="">Todas as épocas</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          <nav className="cert-navigation" aria-label="Áreas da certificação">{([['overview', 'Visão geral'], ['preparation', 'Preparação'], ['requirements', 'Requisitos'], ['simulation', 'Simulação']] as const).map(([id, label]) => <button key={id} type="button" aria-current={certView === id ? 'page' : undefined} onClick={() => setCertView(id)}>{label}</button>)}</nav>
+          <nav className="cert-navigation" aria-label="Áreas da certificação">{([['overview', 'Visão geral'], ['preparation', 'Preparação'], ['requirements', 'Requisitos'], ['simulation', 'Simulação'], ['documents', 'Documentos e prazos']] as const).map(([id, label]) => <button key={id} type="button" aria-current={certView === id ? 'page' : undefined} onClick={() => setCertView(id)}>{label}</button>)}</nav>
         </div>
         {certView === "overview" && <><section className="cert-reference">
           <div><p className="eyebrow">Referência 2026/2027</p><h3>Regulamento de certificação · Futebol masculino</h3><p>Artigos 16.º a 18.º e 23.º a 25.º. A pontuação detalhada e os critérios obrigatórios dependem do Manual de Certificação. <a href={certificationSource} target="_blank" rel="noreferrer">Plataforma FPF ↗</a></p></div>
@@ -486,6 +488,8 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
         {certSeasonFilter && <div className="cert-shortcuts"><button type="button" onClick={() => setCertView("preparation")}><strong>Preparação por área</strong><span>{visibleCriteria.filter(item => item.category === preparationCategory && item.status === 'complete').length} de {visibleCriteria.filter(item => item.category === preparationCategory).length} tarefas concluídas</span><b aria-hidden="true">→</b></button><button type="button" onClick={() => setCertView("requirements")}><strong>Requisitos e documentos</strong><span>Consultar acesso, avaliação e comprovativos</span><b aria-hidden="true">→</b></button></div>}</>}
         {certView === "preparation" && (certSeasonFilter ? <CertificationPreparationList criteria={visibleCriteria.filter(item => item.category === preparationCategory)} documents={documents} busy={busy} onUpdate={updateCriterion} /> : <p className="muted">Seleciona uma época para consultar a preparação.</p>)}
         {certView === "simulation" && (certSeasonFilter ? <CertificationSimulator key={certSeasonFilter} criteria={visibleCriteria} onRequirements={() => setCertView("requirements")} /> : <p className="muted">Seleciona uma época para iniciar a simulação.</p>)}
+        {certView === "documents" && (certSeasonFilter ? <CertificationDocuments key={certSeasonFilter} criteria={visibleCriteria} documents={documents} busy={busy} onUpdate={updateCriterion} onOpen={openDocument}
+          onReport={() => downloadCertificationReport(seasonOptions(teamSeasons).find(item => item.id === certSeasonFilter)?.name ?? "Época", visibleCriteria, documents, today())} /> : <p className="muted">Seleciona uma época para consultar os documentos e prazos.</p>)}
         {certView === "requirements" && <><FormDisclosure title="Adicionar critério"><section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Critérios internos</p><h2>Adicionar critério</h2></div></div><form onSubmit={(event) => void addCriterion(event)}><div className="form-grid"><label>Época<select name="season" defaultValue={certSeasonFilter}><option value="">Sem época</option>{seasonOptions(teamSeasons).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Objetivo<select name="stars"><option value="3">3 estrelas</option><option value="4">4 estrelas</option></select></label><label>Categoria<input name="category" required maxLength={100} placeholder="Ex.: Recursos humanos" /></label><label>Critério<input name="title" required maxLength={200} /></label><label>Pontos<input name="points" type="number" min="0" max="100" step="0.01" defaultValue="0" /></label><label>Prazo<input name="due" type="date" /></label><label className="field-wide">Descrição<input name="description" maxLength={1000} /></label><label>Evidência<select name="evidence" defaultValue=""><option value="">Sem documento associado</option>{documents.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="checkbox-field"><input name="mandatory" type="checkbox" /> Obrigatório</label></div><button className="button button-primary" disabled={busy}>＋ Adicionar critério</button></form></section></FormDisclosure>
         <CertificationCriteriaList criteria={visibleCriteria.filter(item => item.category !== preparationCategory)} busy={busy} documents={documents}
           onUpdate={updateCriterion}
@@ -504,6 +508,48 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
       {section === "alerts" && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Notificações internas</p><h2>Alertas automáticos</h2><small>Gerados a partir de quotas, jogos, documentos e certificação.</small></div></div>{visibleAlerts.length ? <div className="ops-alert-list">{visibleAlerts.map((alert) => <AlertRow key={alert.key} alert={alert} onDismiss={() => void dismissAlert(alert)} />)}</div> : <EmptyState title="Sem alertas pendentes" detail="Os alertas aparecem automaticamente quando há prazos ou compromissos próximos." />}<p className="privacy-hint">Estes alertas são internos. Envio automático por email, SMS ou WhatsApp requer a configuração de um fornecedor de mensagens.</p></section>}
     </>}
   </div>;
+}
+
+function CertificationDocuments({ criteria, documents, busy, onUpdate, onOpen, onReport }: {
+  criteria: Criterion[]; documents: ClubDocument[]; busy: boolean;
+  onUpdate: (id: string, values: Record<string, unknown>) => Promise<boolean>;
+  onOpen: (path: string) => Promise<void>; onReport: () => void;
+}) {
+  const [filter, setFilter] = useState<"all" | "missing" | "deadlines">("all");
+  const monitor = certificationMonitor(certificationAreas, criteria, documents, today());
+  return <section className="cert-monitor">
+    <div className="cert-list-heading"><div><p className="eyebrow">Acompanhamento da época</p><h3>Documentos e prazos</h3></div><button className="button button-secondary" type="button" onClick={onReport}>Descarregar relatório PDF</button></div>
+    <p className="muted">Consulta os comprovativos associados e os prazos registados. Um documento associado ainda precisa de validação pela direção.</p>
+    <div className="cert-sim-summary">
+      <article><small>Sem comprovativo</small><strong>{monitor.missing}</strong><span>Itens por associar</span></article>
+      <article><small>Prazos vencidos</small><strong>{monitor.overdue}</strong><span>Itens por concluir</span></article>
+      <article><small>A acompanhar</small><strong>{monitor.upcoming + monitor.expiring}</strong><span>Prazos próximos ou documentos a expirar</span></article>
+    </div>
+    <div className="cert-sim-target" aria-label="Filtrar acompanhamento">{([["all", "Todos"], ["missing", "Sem comprovativo"], ["deadlines", "Prazos e validade"]] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
+    {monitor.groups.map(([area, rows]) => {
+      const shown = rows.filter(row => filter === "all" || (filter === "missing" ? row.missing : row.overdue || row.upcoming || row.expiring));
+      if (!shown.length) return null;
+      return <details className="cert-preparation-area" key={area}>
+        <summary><span>{area}</span><small>{shown.length} itens</small></summary>
+        <div className="cert-preparation-tasks">{shown.map(row => <article key={row.id}>
+          <strong>{row.title}</strong>
+          <div className="cert-criterion-tags">
+            {row.missing && <span>Sem comprovativo</span>}
+            {row.overdue && <span className="cert-required">Prazo vencido</span>}
+            {row.upcoming && <span>Prazo próximo</span>}
+            {row.expiring && <span className="cert-required">{(row.expiry ?? 0) < 0 ? "Documento expirado" : "Documento a expirar"}</span>}
+          </div>
+          {row.document?.file_path && <button className="text-button" type="button" onClick={() => void onOpen(row.document!.file_path!)}>Abrir {row.document.title} ↗</button>}
+          <div className="cert-evidence-fields">
+            <label>Prazo<input type="date" disabled={busy} value={row.due_on ?? ""} onChange={event => void onUpdate(row.id, { due_on: event.target.value || null })} /></label>
+            <label>Comprovativo<select disabled={busy} value={row.evidence_document_id ?? ""} onChange={event => void onUpdate(row.id, { evidence_document_id: event.target.value || null })}><option value="">Sem documento associado</option>{documents.map(doc => <option key={doc.id} value={doc.id}>{doc.title}</option>)}</select></label>
+          </div>
+        </article>)}</div>
+      </details>;
+    })}
+    {!monitor.rows.some(row => filter === "all" || (filter === "missing" ? row.missing : row.overdue || row.upcoming || row.expiring)) && <p className="muted">Sem itens para este filtro.</p>}
+    <p className="muted">Os alertas internos destacam prazos nos próximos 14 dias e documentos nos próximos 30 dias.</p>
+  </section>;
 }
 
 function CertificationSimulator({ criteria, onRequirements }: {
@@ -652,7 +698,7 @@ function buildAlerts({ dueRows, paymentsByDue, documents, registrationAlerts, at
   for (const match of matchAlerts) if (match.status !== "finished" && match.kickoff_at > now.toISOString() && match.kickoff_at < new Date(now.getTime() + 8 * 86400000).toISOString()) alerts.push({ key: `match:${match.id}`, title: "Jogo próximo", detail: `vs. ${match.opponent}`, date: formatDateTime(match.kickoff_at), kind: "upcoming" });
   for (const booking of bookings) if (booking.status !== "cancelled" && booking.starts_at > now.toISOString() && booking.starts_at < new Date(now.getTime() + 7 * 86400000).toISOString()) alerts.push({ key: `booking:${booking.id}`, title: "Reserva próxima", detail: booking.title, date: formatDateTime(booking.starts_at), kind: "upcoming" });
   for (const item of maintenance) if (item.status !== "completed" && item.status !== "cancelled" && daysUntil(item.scheduled_on) <= 7) alerts.push({ key: `maintenance:${item.id}`, title: "Manutenção por acompanhar", detail: item.description, date: formatDate(item.scheduled_on), kind: daysUntil(item.scheduled_on) < 0 ? "urgent" : "upcoming" });
-  for (const item of criteria) if (item.status !== "complete" && item.due_on && daysUntil(item.due_on) <= 14) alerts.push({ key: `criteria:${item.id}`, title: "Prazo de certificação próximo", detail: item.title, date: formatDate(item.due_on), kind: daysUntil(item.due_on) < 0 ? "urgent" : "upcoming" });
+  for (const item of criteria) if (!["complete", "not_applicable"].includes(item.status) && item.due_on && daysUntil(item.due_on) <= 14) alerts.push({ key: `criteria:${item.id}:${item.due_on}`, title: daysUntil(item.due_on) < 0 ? "Prazo de certificação vencido" : "Prazo de certificação próximo", detail: item.title, date: formatDate(item.due_on), kind: daysUntil(item.due_on) < 0 ? "urgent" : "upcoming" });
   for (const item of sponsors) if (item.status === "active" && item.ends_on && daysUntil(item.ends_on) <= 30) alerts.push({ key: `sponsor:${item.id}`, title: daysUntil(item.ends_on) < 0 ? "Acordo de patrocínio expirado" : "Acordo de patrocínio a terminar", detail: item.company_name, date: formatDate(item.ends_on), kind: daysUntil(item.ends_on) < 0 ? "urgent" : "upcoming" });
   return alerts.sort((a, b) => (a.kind === b.kind ? a.date.localeCompare(b.date) : a.kind === "urgent" ? -1 : 1));
 }
