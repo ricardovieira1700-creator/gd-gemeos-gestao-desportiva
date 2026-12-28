@@ -7,3 +7,10 @@ coverage
 
 *.gdsnap
 *.enc
+
+# WhatsApp session credentials
+.wwebjs_auth/
+.wwebjs_cache/
+wa-local-session/
+services/whatsapp-local/.env*
+!services/whatsapp-local/.env.example

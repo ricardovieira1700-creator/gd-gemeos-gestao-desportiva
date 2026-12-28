@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.canva-integration]
 verify_jwt = false
+
+[functions.wa-local-worker]
+verify_jwt = false

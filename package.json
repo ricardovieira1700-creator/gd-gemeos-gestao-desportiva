@@ -7,7 +7,7 @@
     "dev": "node scripts/dev-server.mjs",
     "build": "tsc --noEmit && node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/domain/*.test.js"
+    "test": "node --test src/domain/*.test.js services/whatsapp-local/*.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.0.0",

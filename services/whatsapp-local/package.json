@@ -1,0 +1,10 @@
+{
+  "name": "gd-gemeos-whatsapp-local",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node --env-file=.env worker.mjs", "test": "node --test *.test.mjs" },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "whatsapp-web.js": "^1.34.0"
+  }
+}

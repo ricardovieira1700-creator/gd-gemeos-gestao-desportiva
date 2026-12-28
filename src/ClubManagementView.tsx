@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EvolutionTeamSeason } from "./EvolutionView";
 import ClubOperationsView from "./ClubOperationsView";
 import WhatsAppAutomationView from "./WhatsAppAutomationView";
+import WhatsAppLocalView from "./WhatsAppLocalView";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
 type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean; date_of_birth: string | null; membership_renewal_date: string | null; whatsapp_opt_in_at: string | null; whatsapp_opt_out_at: string | null; whatsapp_opt_in_source: string | null; whatsapp_opt_in_purpose: string | null };
@@ -42,6 +43,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   onDeadlinesOpened?: () => void;
 }) {
   const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "formacao" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes">(openDeadlines && accessMode === "admin" ? "operacoes" : accessMode === "secretary" ? "socios" : "equipas");
+  const [whatsappMode, setWhatsappMode] = useState<"business" | "web">("business");
   const [showDeadlines, setShowDeadlines] = useState(openDeadlines);
   useEffect(() => {
     if (openDeadlines && accessMode === "admin") {
@@ -645,13 +647,15 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
           )}
 
           {section === "whatsapp" && (
-            <WhatsAppAutomationView
-              client={client}
-              clubId={clubId}
-              profileId={profileId}
-              teamSeasons={teamSeasons}
-              accessMode={accessMode}
-            />
+            <div className="page-stack">
+              <div className="segmented-control evolution-tabs club-tabs" aria-label="Tipo de WhatsApp">
+                <button type="button" className={whatsappMode === "business" ? "selected" : ""} onClick={() => setWhatsappMode("business")}>WhatsApp Business</button>
+                <button type="button" className={whatsappMode === "web" ? "selected" : ""} onClick={() => setWhatsappMode("web")}>WhatsApp Web</button>
+              </div>
+              {whatsappMode === "business"
+                ? <WhatsAppAutomationView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} accessMode={accessMode} />
+                : <WhatsAppLocalView client={client} clubId={clubId} members={members} />}
+            </div>
           )}
         {accessMode === "admin" && section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} openAlerts={showDeadlines} />}
         </>
