@@ -63,3 +63,22 @@ test("não inventa taxa de assiduidade quando ainda não existem presenças fech
   assert.equal(result.attendanceRate, null);
   assert.equal(result.attendanceSessions, 0);
 });
+
+test("ignora presenças de outras inscrições na taxa da equipa", () => {
+  const players = [{ id: "p1", full_name: "Ana", shirt_number: 8, active: true }];
+  const result = calculateSeasonStatistics(players, [], [], [], [
+    { registration_id: "p1", status: "present" },
+    { registration_id: "other", status: "unexcused_absence" },
+  ], []);
+  assert.equal(result.attendanceSessions, 1);
+  assert.equal(result.attendanceRate, 100);
+});
+
+test("não atribui minutos quando a substituição está incompleta ou a duração é zero", () => {
+  const players = [{ id: "p1", full_name: "Ana", shirt_number: 8, active: true }];
+  const match = { id: "m1", status: "finished", is_home: true, home_score: 0, away_score: 0, period_count: 2, period_length_minutes: 45, actual_duration_seconds: 5400 };
+  const squad = [{ match_id: "m1", registration_id: "p1", squad_role: "starter" }];
+  const badSub = [{ match_id: "m1", sequence_number: 1, elapsed_seconds: 600, event_type: "substitution", athlete_registration_id: "p1", related_registration_id: null }];
+  assert.equal(calculateSeasonStatistics(players, [match], squad, badSub, [], []).players[0].seconds, 0);
+  assert.equal(calculateSeasonStatistics(players, [{ ...match, actual_duration_seconds: 0 }], squad, [], [], []).players[0].seconds, 0);
+});

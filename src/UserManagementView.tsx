@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isInternalStaffRole, staffRoleLabel } from "./domain/staff-access.js";
+import { normalizeSearch } from "./domain/quick-search.js";
 import { staffAreas, type StaffArea } from "./domain/staff-areas";
 import ActionDialog from "./ActionDialog";
 
@@ -65,24 +66,27 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
     let active = true;
     setLoading(true);
     setError("");
-    void Promise.all([
-      invoke("list", { club_id: clubId }),
-      client.from("staff_area_permissions").select("profile_id, areas"),
-    ]).then(([data, permissions]) => {
+    setUsers([]);
+    void (async () => {
+      const data = await invoke("list", { club_id: clubId });
+      if (!active) return;
+      const users = (data?.users ?? []).filter((user: ManagedUser) => isInternalStaffRole(user.role)) as ManagedUser[];
+      const permissions = users.length
+        ? await client.from("staff_area_permissions").select("profile_id, areas").in("profile_id", users.map(user => user.id))
+        : { data: [], error: null };
       if (permissions.error) throw new Error("Não foi possível carregar as permissões por área.");
       const byUser = new Map((permissions.data ?? []).map((row: { profile_id: string; areas: StaffArea[] }) => [row.profile_id, row.areas]));
-      if (active) setUsers((data?.users ?? []).filter((user: ManagedUser) => isInternalStaffRole(user.role))
-        .map((user: ManagedUser) => ({ ...user, areas: byUser.get(user.id) ?? null })));
-    }).catch((reason: unknown) => {
+      if (active) setUsers(users.map(user => ({ ...user, areas: byUser.get(user.id) ?? null })));
+    })().catch((reason: unknown) => {
       if (active) setError(reason instanceof Error ? reason.message : "Não foi possível carregar as contas.");
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [client, clubId, reloadCounter]);
 
   const visibleUsers = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("pt-PT");
+    const term = normalizeSearch(search);
     return users.filter((user) => !term || [user.full_name, user.email, user.login_code, staffRoleLabel(user.role)]
-      .some((value) => value.toLocaleLowerCase("pt-PT").includes(term)));
+      .some((value) => normalizeSearch(value ?? "").includes(term)));
   }, [users, search]);
 
   function startCreate() {
@@ -165,7 +169,7 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
     <div className="page-stack user-management-view">
       <div className="page-title-row">
         <div><p className="eyebrow">Acessos internos · Direção</p><h1>Gestão de Utilizadores</h1><p className="muted">Contas individuais para quem trabalha no clube. Atletas e encarregados não têm contas nesta área.</p></div>
-        <button className="button button-primary" onClick={startCreate}>Convidar utilizador</button>
+        <button className="button button-primary" disabled={busy || loading} onClick={startCreate}>Convidar utilizador</button>
       </div>
       {message && <div className="notice-banner" role="status">{message}</div>}
       {error && <div className="form-error" role="alert">{error}</div>}
@@ -181,9 +185,9 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
       </ActionDialog>}
 
       {draft && (
-        <ActionDialog label={draft.id ? "Editar utilizador" : "Convidar utilizador"} onClose={() => setDraft(null)}>
+        <ActionDialog label={draft.id ? "Editar utilizador" : "Convidar utilizador"} onClose={() => { if (!busy) setDraft(null); }}>
         <form className="panel form-panel staff-user-form" onSubmit={(event) => void saveUser(event)}>
-          <div className="panel-heading"><div><p className="eyebrow">{draft.id ? "Editar conta" : "Novo acesso"}</p><h2>{draft.id ? "Dados e permissões" : "Enviar convite"}</h2></div><button type="button" className="text-button" onClick={() => setDraft(null)}>Cancelar</button></div>
+          <div className="panel-heading"><div><p className="eyebrow">{draft.id ? "Editar conta" : "Novo acesso"}</p><h2>{draft.id ? "Dados e permissões" : "Enviar convite"}</h2></div><button type="button" className="text-button" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button></div>
           <div className="form-grid">
             <label className="field-wide">Nome completo<input value={draft.full_name} onChange={(event) => setDraft({ ...draft, full_name: event.target.value })} maxLength={120} required /></label>
             <label className="field-wide">Email de acesso<input type="email" autoComplete="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} maxLength={254} required /></label>

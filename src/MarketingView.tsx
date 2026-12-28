@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { marketingGame, marketingScore, marketingTemplate } from "./domain/marketing-editor.js";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
 type Game = { id: string; opponent: string; is_home: boolean; kickoff_at: string; status: string; home_score: number; away_score: number };
@@ -41,13 +42,17 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
   const [canvaName, setCanvaName] = useState("Golo");
   const [preferred, setPreferred] = useState<Record<string, string>>({});
   const [canvaError, setCanvaError] = useState("");
+  const [scoreError, setScoreError] = useState("");
+  const [loadedTemplateId, setLoadedTemplateId] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
+  const initializedBackground = useRef("");
   const scorerInput = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLElement>(null);
   const game = games.find(item => item.id === gameId);
   const teamName = teams.find(item => item.id === teamId)?.teams?.name ?? "GD Gémeos";
   const size = formats.find(item => item.value === format)!;
   const title = headline.trim() || types.find(item => item.value === kind)!.title;
+  const canDownload = !templateId || (!!background && loadedTemplateId === templateId);
 
   async function canvaCall(body: Record<string, unknown>) {
     const { data, error } = await client.functions.invoke("canva-integration", { body });
@@ -74,11 +79,20 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
     try { setPreferred(JSON.parse(localStorage.getItem(`gd-marketing-models-${clubId}`) ?? "{}")); }
     catch { setPreferred({}); }
   }, [clubId]);
+  useEffect(() => {
+    if (!teams.some(team => team.id === teamId)) setTeamId(teams[0]?.id ?? "");
+  }, [teams, teamId]);
+  useEffect(() => {
+    if (!templates.length || initializedBackground.current === clubId) return;
+    const type = types.find(item => item.value === kind);
+    if (!type) return;
+    setTemplateId(marketingTemplate(templates, preferred[kind], type.label)?.id ?? "");
+    initializedBackground.current = clubId;
+  }, [templates, preferred, clubId, kind]);
   function chooseKind(value: string) {
+    if (value === kind) return;
     setKind(value); setHeadline(""); setScorer(""); setSubtitle("");
-    const saved = preferred[value];
-    const match = templates.find(item => item.id === saved) ?? templates.find(item =>
-      item.name.toLocaleLowerCase("pt-PT").includes(types.find(type => type.value === value)!.label.toLocaleLowerCase("pt-PT")));
+    const match = marketingTemplate(templates, preferred[value], types.find(type => type.value === value)!.label);
     setTemplateId(match?.id ?? "");
   }
   function savePreferred() {
@@ -136,6 +150,7 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
 
   useEffect(() => {
     let active = true;
+    setTemplates([]); setTemplateId("");
     void client.from("club_marketing_templates").select("id,name,file_path").eq("club_id", clubId).order("created_at", { ascending: false }).then(({ data, error }) => {
       if (!active) return;
       if (error) setNotice("Não foi possível carregar os modelos.");
@@ -154,20 +169,23 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
       if (error) { setNotice("Não foi possível carregar os jogos."); return; }
       const rows = (data ?? []) as Game[];
       setGames(rows);
-      setGameId(current => rows.some(row => row.id === current) ? current : (rows.find(row => row.status === "live") ?? [...rows].reverse().find(row => row.status === "scheduled" && Date.parse(row.kickoff_at) >= Date.now()) ?? rows[0])?.id ?? "");
+      setGameId(current => rows.some(row => row.id === current) ? current : marketingGame(rows)?.id ?? "");
     }
-    setGames([]); setGameId("");
+    setGames([]); setGameId(""); setHome("0"); setAway("0");
     void load();
     return () => { active = false; };
   }, [client, teamId]);
 
   useEffect(() => {
+    setScoreError("");
     if (!follow || !gameId) return;
     let active = true;
     async function sync() {
-      const { data } = await client.from("matches").select("home_score,away_score,status").eq("id", gameId).eq("team_season_id", teamId).maybeSingle();
-      if (!active || !data) return;
-      setHome(String(data.home_score)); setAway(String(data.away_score));
+      const { data, error } = await client.from("matches").select("home_score,away_score,status").eq("id", gameId).eq("team_season_id", teamId).maybeSingle();
+      if (!active) return;
+      if (error || !data) { setScoreError("Não foi possível atualizar o resultado do jogo. Verifica a ligação."); return; }
+      setScoreError("");
+      setHome(marketingScore(data.home_score)); setAway(marketingScore(data.away_score));
       setGames(current => current.map(item => item.id === gameId ? { ...item, ...data } : item));
     }
     void sync(); const timer = window.setInterval(() => void sync(), 5000);
@@ -175,14 +193,14 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
   }, [client, follow, gameId, teamId]);
 
   useEffect(() => {
-    let active = true; setBackground(null);
+    let active = true; setBackground(null); setLoadedTemplateId("");
     const template = templates.find(item => item.id === templateId);
     if (!template) return;
     void client.storage.from("club-documents").download(template.file_path).then(({ data, error }) => {
       if (!active) return;
       if (error || !data) { setNotice("Não foi possível abrir o fundo."); return; }
       const url = URL.createObjectURL(data); const image = new Image();
-      image.onload = () => { URL.revokeObjectURL(url); if (active) setBackground(image); };
+      image.onload = () => { URL.revokeObjectURL(url); if (active) { setBackground(image); setLoadedTemplateId(template.id); } };
       image.onerror = () => { URL.revokeObjectURL(url); if (active) setNotice("O fundo não é uma imagem válida."); };
       image.src = url;
     });
@@ -249,6 +267,7 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
     setRevision(v => v+1); setNotice("Modelo removido.");
   }
   function download() {
+    if (!canDownload) { setNotice("Aguarda que o fundo selecionado seja carregado antes de descarregar."); return; }
     canvas.current?.toBlob(blob => {
       if (!blob) { setNotice("Não foi possível exportar a imagem."); return; }
       const url = URL.createObjectURL(blob); const a = document.createElement("a");
@@ -278,16 +297,21 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
     </section>
     <section className="panel marketing-quick">
       <div className="panel-heading"><div><p className="eyebrow">Durante o jogo</p><h2>Publicação rápida</h2></div></div>
+      <div className="form-grid">
+        <label>Equipa<select value={teamId} onChange={event => setTeamId(event.target.value)}>{teams.map(team => <option key={team.id} value={team.id}>{team.teams?.name} · {team.seasons?.name}</option>)}</select></label>
+        <label>Jogo<select value={gameId} onChange={event => setGameId(event.target.value)}><option value="">Sem jogo</option>{games.map(item => <option key={item.id} value={item.id}>{item.opponent} · {new Date(item.kickoff_at).toLocaleDateString("pt-PT")}</option>)}</select></label>
+      </div>
       <div className="marketing-quick-types">{types.filter(t => t.value !== "custom").map(t =>
         <button key={t.value} className={kind === t.value ? "button button-primary" : "button button-secondary"} aria-pressed={kind === t.value} onClick={() => chooseKind(t.value)}>{t.label}</button>)}</div>
       <p className="muted">{game ? `${teamName} · ${game.opponent}` : "Seleciona uma equipa e um jogo no editor."}</p>
+      {scoreError && <p className="form-error" role="alert">{scoreError}</p>}
       {kind === "goal" && <label>Marcador do golo<input value={scorer} onChange={event => setScorer(event.target.value)} maxLength={80} placeholder="Nome do jogador" /></label>}
       {game && <div className="marketing-score-controls">
         {(["home", "away"] as const).map(side => <div key={side}><small>{side === "home" ? (game.is_home ? teamName : game.opponent) : (game.is_home ? game.opponent : teamName)}</small>
           <div><button className="button button-secondary" aria-label="Retirar um golo" onClick={() => adjustDraftGoal(side, -1)}>−</button><strong>{side === "home" ? home : away}</strong><button className="button button-secondary" aria-label="Adicionar um golo" onClick={() => adjustDraftGoal(side, 1)}>＋</button></div>
         </div>)}
       </div>}
-      <div className="marketing-quick-types"><button className="button button-secondary" onClick={showPreview}>Ver imagem</button><button className="button button-primary" onClick={download}>Descarregar PNG</button></div>
+      <div className="marketing-quick-types"><button className="button button-secondary" onClick={showPreview}>Ver imagem</button><button className="button button-primary" disabled={!canDownload} onClick={download}>Descarregar PNG</button></div>
       <small className="muted">Os ajustes manuais alteram apenas esta imagem. Desativa a atualização automática.</small>
     </section>
     <div className="marketing-workspace">
@@ -303,8 +327,8 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
           {kind === "goal" && <label className="field-wide">Marcador do golo<input ref={scorerInput} value={scorer} onChange={e => setScorer(e.target.value)} maxLength={80} placeholder="Nome do jogador" /></label>}
           <label className="field-wide">Texto de rodapé<input value={subtitle} onChange={e => setSubtitle(e.target.value)} maxLength={100} /></label>
           <label className="field-wide"><span><input type="checkbox" checked={follow && !!gameId} disabled={!gameId} onChange={e => setFollow(e.target.checked)} /> Atualizar resultado a partir do jogo</span></label>
-          <label>Casa<input type="number" min="0" max="99" value={home} disabled={follow && !!gameId} onChange={e => setHome(e.target.value)} /></label>
-          <label>Fora<input type="number" min="0" max="99" value={away} disabled={follow && !!gameId} onChange={e => setAway(e.target.value)} /></label>
+          <label>Casa<input type="number" min="0" max="99" value={home} disabled={follow && !!gameId} onChange={e => setHome(marketingScore(e.target.value))} /></label>
+          <label>Fora<input type="number" min="0" max="99" value={away} disabled={follow && !!gameId} onChange={e => setAway(marketingScore(e.target.value))} /></label>
           <label>Cor do destaque<input type="color" value={accent} onChange={e => setAccent(e.target.value)} /></label>
           <label>Posição do marcador<input type="range" min="30" max="87" value={position} onChange={e => setPosition(Number(e.target.value))} /></label>
           <label>Posição do título<input type="range" min="8" max="75" value={titlePosition} onChange={e => setTitlePosition(Number(e.target.value))} /></label>
@@ -313,9 +337,9 @@ export default function MarketingView({ client, clubId, profileId, teams }: {
             <label><input type="checkbox" checked={showScore} onChange={e => setShowScore(e.target.checked)} /> Marcador</label>
             <label><input type="checkbox" checked={showLogo} onChange={e => setShowLogo(e.target.checked)} /> Logótipo</label>
           </div>
-        </div><button className="button button-primary" onClick={download}>Descarregar PNG</button>
+        </div><button className="button button-primary" disabled={!canDownload} onClick={download}>Descarregar PNG</button>
       </section>
-      <section ref={preview} className="panel marketing-preview"><div className="panel-heading"><h2>Pré-visualização</h2></div><canvas ref={canvas} width={size.width} height={size.height} aria-label="Pré-visualização da publicação" /><button className="button button-primary" onClick={download}>Descarregar PNG</button></section>
+      <section ref={preview} className="panel marketing-preview"><div className="panel-heading"><h2>Pré-visualização</h2></div><canvas ref={canvas} width={size.width} height={size.height} aria-label="Pré-visualização da publicação" /><button className="button button-primary" disabled={!canDownload} onClick={download}>Descarregar PNG</button></section>
     </div>
     <section className="panel form-panel"><div className="panel-heading"><h2>Biblioteca de fundos</h2></div>
       <form onSubmit={event => void upload(event)}><div className="form-grid"><label>Nome do modelo<input name="name" required maxLength={120} /></label><label>Imagem<input name="file" type="file" accept="image/png,image/jpeg,image/webp" required /></label></div><button className="button button-primary" disabled={busy}>Guardar fundo</button></form>

@@ -3,6 +3,7 @@ import DashboardIcon from "./DashboardIcon";
 import ClubPhotoGallery from "./ClubPhotoGallery";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deadlineAlerts, lisbonDay } from "./domain/deadline-alerts.js";
+import { clubAgendaWindow, inClubAgendaWindow } from "./domain/club-dashboard-dates.js";
 
 type Team = { id: string; teams: { name: string } | null; seasons: { name: string } | null };
 type Destination = "plantel" | "agenda" | "clube" | "deadlines" | "staff";
@@ -23,11 +24,8 @@ async function collect<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-function day(value: Date) {
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-}
 const money = (value: number) => new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(value);
-const dateLabel = (value: string) => new Date(value.length === 10 ? value + "T12:00:00" : value).toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
+const dateLabel = (value: string) => new Date(value.length === 10 ? value + "T12:00:00Z" : value).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon", day: "numeric", month: "short" });
 
 export default function DirectionDashboard({ client, clubId, teams, onNavigate }: {
   client: SupabaseClient<any>;
@@ -51,13 +49,11 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
     async function load() {
       setLoading(true); setError(""); setData(null);
       const ids = teamKey ? teamKey.split(",") : [];
-      const now = new Date();
-      const end = new Date(now); end.setDate(end.getDate() + 7); end.setHours(0, 0, 0, 0);
-      const start = new Date(now); start.setHours(0, 0, 0, 0);
+      const window = clubAgendaWindow(todayKey);
       const results = await Promise.allSettled([
         ids.length ? collect<Registration>((a,b) => client.from("registrations").select("id,athlete_id,team_season_id,registration_expires_on,medical_exam_expires_on").in("team_season_id", ids).eq("active", true).order("id").range(a,b)) : Promise.resolve([]),
-        ids.length ? collect<{ id: string; team_season_id: string; starts_at: string; title: string }>((a,b) => client.from("training_sessions").select("id,team_season_id,starts_at,title").in("team_season_id", ids).gte("starts_at", start.toISOString()).lt("starts_at", end.toISOString()).order("id").range(a,b)) : Promise.resolve([]),
-        ids.length ? collect<{ id: string; team_season_id: string; kickoff_at: string; opponent: string; status: string }>((a,b) => client.from("matches").select("id,team_season_id,kickoff_at,opponent,status").in("team_season_id", ids).gte("kickoff_at", start.toISOString()).lt("kickoff_at", end.toISOString()).order("id").range(a,b)) : Promise.resolve([]),
+        ids.length ? collect<{ id: string; team_season_id: string; starts_at: string; title: string }>((a,b) => client.from("training_sessions").select("id,team_season_id,starts_at,title").in("team_season_id", ids).gte("starts_at", window.start).lt("starts_at", window.end).order("id").range(a,b)) : Promise.resolve([]),
+        ids.length ? collect<{ id: string; team_season_id: string; kickoff_at: string; opponent: string; status: string }>((a,b) => client.from("matches").select("id,team_season_id,kickoff_at,opponent,status").in("team_season_id", ids).gte("kickoff_at", window.start).lt("kickoff_at", window.end).order("id").range(a,b)) : Promise.resolve([]),
         collect<Due>((a,b) => client.from("membership_dues").select("id,amount,due_date").eq("club_id", clubId).order("id").range(a,b)),
         collect<Payment>((a,b) => client.from("member_payments").select("membership_due_id,amount").eq("club_id", clubId).order("id").range(a,b)),
         collect<Expense>((a,b) => client.from("club_expenses").select("amount,paid_at").eq("club_id", clubId).order("id").range(a,b)),
@@ -74,20 +70,20 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
       const matches = value<{ id: string; team_season_id: string; kickoff_at: string; opponent: string; status: string }>(2);
       setDeadlines({ documents: value(7), criteria: value(8) });
       setData({ registrations: value<Registration>(0), dues: value<Due>(3), payments: value<Payment>(4), expenses: value<Expense>(5), revenues: value<{ amount: number; received_on: string | null }>(6),
-        events: [...trainings.map(t => ({ ...t, date: t.starts_at })), ...matches.filter(m => m.status !== "finished").map(m => ({ ...m, date: m.kickoff_at, title: "Jogo vs. " + m.opponent }))].sort((a,b) => a.date.localeCompare(b.date)) });
+        events: [...trainings.filter(t => inClubAgendaWindow(t.starts_at, window)).map(t => ({ ...t, date: t.starts_at })), ...matches.filter(m => m.status !== "finished" && inClubAgendaWindow(m.kickoff_at, window)).map(m => ({ ...m, date: m.kickoff_at, title: "Jogo vs. " + m.opponent }))].sort((a,b) => a.date.localeCompare(b.date)) });
       setLoading(false);
     }
     void load().catch(() => { if (active) { setError("Não foi possível carregar o painel."); setLoading(false); } });
     return () => { active = false; };
-  }, [client, clubId, teamKey, revision]);
+  }, [client, clubId, teamKey, revision, todayKey]);
 
   const summary = useMemo(() => {
     if (!data) return null;
     const paid = new Map<string, number>();
     for (const p of data.payments) paid.set(p.membership_due_id, (paid.get(p.membership_due_id) ?? 0) + Number(p.amount));
-    const today = day(new Date());
-    const limit = new Date(); limit.setDate(limit.getDate() + 30);
-    const soon = day(limit);
+    const today = todayKey;
+    const limit = new Date(today + "T12:00:00Z"); limit.setUTCDate(limit.getUTCDate() + 30);
+    const soon = limit.toISOString().slice(0, 10);
     const overdue = data.dues.filter(d => d.due_date < today && Number(d.amount) - (paid.get(d.id) ?? 0) > .005);
     const expiring = data.registrations.filter(r => [r.registration_expires_on, r.medical_exam_expires_on].some(d => d && d <= soon));
     return {
@@ -97,7 +93,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
       overdue, overdueAmount: overdue.reduce((s,d) => s + Math.max(0, Number(d.amount) - (paid.get(d.id) ?? 0)), 0),
       expiring,
     };
-  }, [data]);
+  }, [data, todayKey]);
   const teamName = (id: string) => teams.find(t => t.id === id)?.teams?.name ?? "Equipa";
   const season = [...new Set(teams.map(t => t.seasons?.name).filter(Boolean))].join(" · ");
   const deadlineRows = useMemo(() => deadlineAlerts(deadlines.documents, deadlines.criteria, todayKey), [deadlines, todayKey]);

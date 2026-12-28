@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fixturesFor, weeklySchedule, type Fixture } from "./domain/club-calendar";
 import { lisbonDay } from "./domain/upcoming-matches";
+import { nextLisbonTraining, scheduleMatchesTeam } from "./domain/calendar-schedule.js";
 
 type Team = { id: string; teams: { name: string; category?: string } | null; seasons: { name: string } | null };
 export default function ClubCalendarReference({ team, global, onPrepareMatch, onPrepareTraining }: { team: Team; global: boolean; onPrepareMatch?: (fixture: Fixture) => void; onPrepareTraining?: (startsAt: string) => void }) {
@@ -10,14 +11,11 @@ export default function ClubCalendarReference({ team, global, onPrepareMatch, on
   const today = new Date();
   const todayKey = lisbonDay(today);
   const visible = fixtures.filter(f => f.date >= todayKey);
+  const selectedSchedule = weeklySchedule.filter(row => scheduleMatchesTeam(row.name, team.teams?.name ?? ""));
+  const shownSchedule = global ? weeklySchedule : selectedSchedule;
   function prepareTraining(weekday: number, time: string) {
-    const date = new Date();
-    const offset = (weekday + 1 - date.getDay() + 7) % 7;
-    date.setDate(date.getDate() + offset);
-    const [hours, minutes] = time.split(":").map(Number);
-    date.setHours(hours, minutes, 0, 0);
-    if (date.getTime() <= Date.now()) date.setDate(date.getDate() + 7);
-    onPrepareTraining?.(date.toISOString());
+    const start = nextLisbonTraining(weekday, time);
+    if (start) onPrepareTraining?.(start);
   }
   return <section className="panel calendar-reference">
     <div className="panel-heading"><div><p className="eyebrow">Cartazes do clube · 2026/2027</p><h2>Calendário de referência</h2></div></div>
@@ -37,9 +35,9 @@ export default function ClubCalendarReference({ team, global, onPrepareMatch, on
     </> : !isReferenceSeason ? <p className="muted">Sem horário de referência para esta época.</p> : <>
       <p className="privacy-hint">Horários semanais do cartaz. Confirma eventuais alterações antes de cada treino.</p>
       <div className="calendar-table-wrap"><table className="ops-table"><thead><tr><th>Escalão</th>{["Segunda","Terça","Quarta","Quinta","Sexta"].map(d => <th key={d}>{d}</th>)}</tr></thead>
-      <tbody>{weeklySchedule.filter(row => global || (team.teams?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").includes(row.name.toLowerCase().replace(/[^a-z0-9]/g, ""))).map(row => <tr key={row.name}><th>{row.name}</th>{row.days.map((d,i) => <td key={i}>{d}{d !== "—" && onPrepareTraining && <button className="text-button" onClick={() => prepareTraining(i, d.split("–")[0])}>Preparar</button>}</td>)}</tr>)}</tbody></table></div>
-      {!global && !weeklySchedule.some(row => (team.teams?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").includes(row.name.toLowerCase().replace(/[^a-z0-9]/g, ""))) && <p className="muted">Sem horário no cartaz para esta equipa.</p>}
+      <tbody>{shownSchedule.map(row => <tr key={row.name}><th>{row.name}</th>{row.days.map((d,i) => <td key={i}>{d}{d !== "—" && onPrepareTraining && scheduleMatchesTeam(row.name, team.teams?.name ?? "") && <button className="text-button" onClick={() => prepareTraining(i, d.split("–")[0])}>Preparar para {team.teams?.name}</button>}</td>)}</tr>)}</tbody></table></div>
+      {!shownSchedule.length && <p className="muted">Sem horário no cartaz para esta equipa.</p>}
+      {global && !selectedSchedule.length && <p className="privacy-hint">Seleciona uma equipa com horário no cartaz para preparar um treino.</p>}
     </>}
-    {!global && view === "training" && <p className="privacy-hint">Horário geral do cartaz do clube.</p>}
   </section>;
 }

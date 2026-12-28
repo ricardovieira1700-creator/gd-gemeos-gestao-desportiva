@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import ActionDialog from "./ActionDialog";
 
@@ -39,23 +39,40 @@ export function TrainingRsvpManager({ client, sessionId, onClose }: {
   const [busy, setBusy] = useState(true);
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [filter, setFilter] = useState<Status | "pending" | "all">("all");
+  const generation = useRef(0);
+  const rotating = useRef(false);
 
   useEffect(() => {
     let active = true;
+    let refreshing = false;
+    setData(null);
+    setMessage("");
+    setBusy(true);
+    setFilter("all");
     async function refresh(prepare = false) {
-      if (prepare) {
-        const { error } = await client.rpc("prepare_training_rsvp", { p_session: sessionId });
-        if (error) { if (active) { setMessage("Não foi possível preparar a ligação. Verifica o acesso ao treino."); setBusy(false); } return; }
+      if (refreshing || rotating.current) return;
+      refreshing = true;
+      const current = generation.current;
+      try {
+        if (prepare) {
+          const { error } = await client.rpc("prepare_training_rsvp", { p_session: sessionId });
+          if (error) throw error;
+        }
+        const result = await client.rpc("training_rsvp_admin", { p_session: sessionId });
+        if (result.error || !result.data) throw result.error || new Error("Sem respostas.");
+        if (active && current === generation.current) setData(result.data as AdminData);
+      } catch {
+        if (active && current === generation.current) setMessage(prepare
+          ? "Não foi possível preparar a ligação. Verifica o acesso ao treino."
+          : "Não foi possível atualizar as respostas. Tenta novamente.");
+      } finally {
+        refreshing = false;
+        if (active && current === generation.current) setBusy(false);
       }
-      const result = await client.rpc("training_rsvp_admin", { p_session: sessionId });
-      if (!active) return;
-      if (result.error || !result.data) setMessage("Não foi possível carregar as respostas.");
-      else setData(result.data as AdminData);
-      setBusy(false);
     }
     void refresh(true);
     const interval = window.setInterval(() => void refresh(), 15000);
-    return () => { active = false; window.clearInterval(interval); };
+    return () => { active = false; generation.current++; window.clearInterval(interval); };
   }, [client, sessionId]);
 
   async function copy(value: string) {
@@ -63,15 +80,24 @@ export function TrainingRsvpManager({ client, sessionId, onClose }: {
     catch { setMessage("Não foi possível copiar. Seleciona a ligação apresentada."); }
   }
   async function rotate() {
+    if (rotating.current) return;
+    rotating.current = true;
+    generation.current++;
     setBusy(true);
-    const result = await client.rpc("prepare_training_rsvp", { p_session: sessionId, p_rotate: true });
-    if (result.error) setMessage("Não foi possível renovar a ligação.");
-    else {
+    try {
+      const result = await client.rpc("prepare_training_rsvp", { p_session: sessionId, p_rotate: true });
+      if (result.error) throw result.error;
+      setData(null);
       const updated = await client.rpc("training_rsvp_admin", { p_session: sessionId });
-      if (updated.error) setMessage("Ligação renovada. Fecha e volta a abrir para atualizar.");
-      else { setData(updated.data as AdminData); setMessage("Ligação renovada. A anterior deixou de funcionar."); }
+      if (updated.error || !updated.data) throw updated.error || new Error("Sem ligação.");
+      setData(updated.data as AdminData);
+      setMessage("Ligação renovada. A anterior deixou de funcionar.");
+    } catch {
+      setMessage("Não foi possível confirmar a renovação. Atualiza as respostas antes de partilhar.");
+    } finally {
+      rotating.current = false;
+      setConfirmRotate(false); setBusy(false);
     }
-    setConfirmRotate(false); setBusy(false);
   }
   const link = data ? shareUrl(data.token) : "";
   const count = (status: Status | null) => data?.members.filter(m => m.status === status).length ?? 0;
@@ -120,23 +146,35 @@ export default function TrainingRsvpPage({ client, token }: { client: SupabaseCl
   const [selected, setSelected] = useState<Status | null>(null);
   useEffect(() => {
     let active = true;
-    void client.rpc("training_rsvp_public", { p_token: token }).then(result => {
-      if (!active) return;
-      if (result.error || !result.data) setError("Esta ligação é inválida ou já foi renovada.");
-      else setData(result.data as PublicData);
-    });
+    setData(null); setError(""); setStatus(null); setSelected(null);
+    async function load() {
+      try {
+        const result = await client.rpc("training_rsvp_public", { p_token: token });
+        if (!active) return;
+        if (result.error || !result.data) setError("Esta ligação é inválida ou já foi renovada.");
+        else setData(result.data as PublicData);
+      } catch {
+        if (active) setError("Não foi possível carregar o treino. Tenta novamente.");
+      }
+    }
+    void load();
     return () => { active = false; };
   }, [client, token]);
   async function respond(value: Status) {
     if (name.trim().length < 3) { setError("Indica o teu nome completo."); return; }
     if (value === "absent" && !reason.trim()) { setError("Escreve o motivo da ausência."); return; }
     setBusy(true); setError("");
-    const result = await client.rpc("submit_training_group_rsvp", {
-      p_token: token, p_name: name.trim(), p_status: value, p_reason: value === "absent" ? reason.trim() : null,
-    });
-    setBusy(false);
-    if (result.error || !result.data) setError("Não foi possível guardar. Confirma o nome com o treinador e tenta novamente.");
-    else setStatus(value);
+    try {
+      const result = await client.rpc("submit_training_group_rsvp", {
+        p_token: token, p_name: name.trim(), p_status: value, p_reason: value === "absent" ? reason.trim() : null,
+      });
+      if (result.error || !result.data) setError("Não foi possível guardar. Confirma o nome com o treinador e tenta novamente.");
+      else setStatus(value);
+    } catch {
+      setError("Não foi possível guardar a resposta. Verifica a ligação e tenta novamente.");
+    } finally {
+      setBusy(false);
+    }
   }
   function choose(value: Status) {
     setError(""); setSelected(value);

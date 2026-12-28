@@ -28,6 +28,8 @@ import CoachDashboard from "./CoachDashboard";
 import NavigationIcon from "./NavigationIcon";
 import AthleteMatchHistory from "./AthleteMatchHistory";
 import { canCallPlayer } from "./domain/quick-search.js";
+import { resolveMatchScore } from "./domain/match-score.js";
+import { prepareMatchEventCorrection } from "./domain/match-event-correction.js";
 import StaffQuickTools from "./StaffQuickTools";
 import ClubCalendarView from "./ClubCalendarView";
 import MarketingView from "./MarketingView";
@@ -1976,7 +1978,7 @@ function GamesView({
           client={client}
           profile={profile}
           session={session}
-          match={selectedMatch}
+          match={matches.find(item => item.id === selectedMatch.id) ?? selectedMatch}
           teamName={teamSeason.teams?.name ?? "Equipa"}
           registrations={registrations}
           onBack={() => setSelectedMatch(null)}
@@ -2285,6 +2287,7 @@ function MatchDetail({
         setEvents(nextEvents);
         cacheMatchData(match.id, nextEvents, squad);
         setQueued(await readQueuedMatchEvents(match.id, session.user.id));
+        onUpdated();
       }
     } catch {
       setNotice("O evento ficou guardado neste telemóvel e será sincronizado quando a ligação regressar.");
@@ -2362,15 +2365,9 @@ function MatchDetail({
   }
 
   async function saveEventCorrection(event: MatchEventRecord) {
-    const type = eventCorrection.eventType;
-    const actorId = eventCorrection.athleteRegistrationId || null;
-    const relatedId = eventCorrection.relatedRegistrationId || null;
-    if (type !== "opponent_goal" && type !== "note" && !actorId) { setNotice("Seleciona o atleta associado ao evento."); return; }
-    if (type === "substitution" && (!relatedId || relatedId === actorId)) { setNotice("Seleciona atletas diferentes para a substituição."); return; }
-    const changes = {
-      eventType: type, elapsedSeconds: Math.max(0, Number(eventCorrection.minute) || 0) * 60,
-      athleteRegistrationId: actorId, relatedRegistrationId: type === "substitution" ? relatedId : null, note: event.note,
-    };
+    const correction = prepareMatchEventCorrection(eventCorrection, calledIds);
+    if (correction.error || !correction.changes) { setNotice(correction.error ?? "Correção inválida."); return; }
+    const changes = { ...correction.changes, note: event.note };
     if (event.queuedAt) {
       try {
         await updateQueuedMatchEvent(event.id, changes);
@@ -2592,9 +2589,10 @@ function MatchDetail({
     }
   }
 
-  const clubGoals = allEvents.filter((event) => event.event_type === "goal").length;
-  const opponentGoals = allEvents.filter((event) => event.event_type === "own_goal" || event.event_type === "opponent_goal").length;
-  const score = match.is_home ? clubGoals + " – " + opponentGoals : opponentGoals + " – " + clubGoals;
+  const resolvedScore = resolveMatchScore(match, allEvents, localStatus === "finished" && match.status !== "finished" ? "live" : localStatus);
+  const score = resolvedScore.home + " – " + resolvedScore.away;
+  const clubScoreTeam = <div className="score-team"><span className="crest"><img className="crest-logo-image" src="/gd-gemeos-logo.png" alt="" /></span><strong>{teamName}</strong></div>;
+  const opponentScoreTeam = <div className="score-team opponent"><span className="crest crest-opponent">{initials(match.opponent)}</span><strong>{match.opponent}</strong></div>;
 
   return (
     <div className="match-detail-page">
@@ -2605,9 +2603,9 @@ function MatchDetail({
           <span className={"status-badge status-" + localStatus}>{localStatus === "live" ? "Ao vivo" : localStatus === "finished" ? "Terminado" : "Agendado"}</span>
         </div>
         <div className="match-score-row">
-          <div className="score-team"><span className="crest"><img className="crest-logo-image" src="/gd-gemeos-logo.png" alt="" /></span><strong>{teamName}</strong></div>
+          {match.is_home ? clubScoreTeam : opponentScoreTeam}
           <div className="score-center"><strong>{score}</strong><small>{localStatus === "finished" ? "Resultado final" : formatClock(elapsedNow)}</small></div>
-          <div className="score-team opponent"><span className="crest crest-opponent">{initials(match.opponent)}</span><strong>{match.opponent}</strong></div>
+          {match.is_home ? opponentScoreTeam : clubScoreTeam}
         </div>
         <div className="match-controls">
           {localStatus === "scheduled" && <button className="button button-primary" onClick={() => { if (!clock.startedAt) persistClock({ elapsedSeconds: elapsedNow, startedAt: Date.now() }); void changeStatus("live"); }}>▶ Iniciar jogo</button>}

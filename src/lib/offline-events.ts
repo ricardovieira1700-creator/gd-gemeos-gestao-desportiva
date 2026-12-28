@@ -12,6 +12,34 @@ export type OfflineMatchEvent = {
 
 const DATABASE_NAME = "gd-gemeos-offline";
 const STORE_NAME = "match-events";
+const QUEUE_LOCK = "gd-gemeos-match-event-queue";
+let localLock: Promise<void> = Promise.resolve();
+
+// Web Locks also serializes tabs. The local fallback covers browsers without it.
+function withQueueLock<T>(operation: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return navigator.locks.request(QUEUE_LOCK, operation);
+  }
+  const result = localLock.then(operation, operation);
+  localLock = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function withQueue<T>(operation: (database: IDBDatabase) => Promise<T>): Promise<T> {
+  const database = await openQueue();
+  try { return await operation(database); }
+  finally { database.close(); }
+}
+
+function writeQueue(database: IDBDatabase, operation: (store: IDBObjectStore) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Não foi possível atualizar a fila offline."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("A operação na fila offline foi cancelada."));
+    operation(transaction.objectStore(STORE_NAME));
+  });
+}
 
 function openQueue(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -21,6 +49,7 @@ function openQueue(): Promise<IDBDatabase> {
     }
 
     const request = indexedDB.open(DATABASE_NAME, 1);
+    let blocked = false;
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
@@ -29,8 +58,13 @@ function openQueue(): Promise<IDBDatabase> {
         store.createIndex("matchId", "matchId");
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      if (blocked) { request.result.close(); return; }
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
     request.onerror = () => reject(request.error ?? new Error("Não foi possível abrir a fila offline."));
+    request.onblocked = () => { blocked = true; reject(new Error("A fila offline está bloqueada noutra janela.")); };
   });
 }
 
@@ -42,21 +76,12 @@ export async function queueMatchEvent(
     id: crypto.randomUUID(),
     queuedAt: new Date().toISOString(),
   };
-  const database = await openQueue();
-
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).add(saved);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error("Não foi possível guardar o evento."));
-  });
-  database.close();
+  await withQueue(database => writeQueue(database, store => { store.add(saved); }));
   return saved;
 }
 
 export async function readQueuedMatchEvents(matchId?: string, ownerId?: string): Promise<OfflineMatchEvent[]> {
-  const database = await openQueue();
-  const events = await new Promise<OfflineMatchEvent[]>((resolve, reject) => {
+  return withQueue(database => new Promise<OfflineMatchEvent[]>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, "readonly");
     const store = transaction.objectStore(STORE_NAME);
     const request = matchId
@@ -69,44 +94,27 @@ export async function readQueuedMatchEvents(matchId?: string, ownerId?: string):
           .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
       );
     request.onerror = () => reject(request.error ?? new Error("Não foi possível ler a fila offline."));
-  });
-  database.close();
-  return events;
+  }));
 }
 
-export async function removeQueuedMatchEvent(id: string): Promise<void> {
-  const database = await openQueue();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).delete(id);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error("Não foi possível sincronizar o evento."));
-  });
-  database.close();
+function removeEvent(id: string): Promise<void> {
+  return withQueue(database => writeQueue(database, store => { store.delete(id); }));
+}
+
+export function removeQueuedMatchEvent(id: string): Promise<void> {
+  return withQueueLock(() => removeEvent(id));
 }
 
 export async function clearQueuedMatchEvents(): Promise<void> {
   if (!("indexedDB" in window)) return;
-  const database = await openQueue();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, "readwrite");
-      transaction.objectStore(STORE_NAME).clear();
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error("Não foi possível limpar os eventos offline."));
-      transaction.onabort = () => reject(transaction.error ?? new Error("Não foi possível limpar os eventos offline."));
-    });
-  } finally {
-    database.close();
-  }
+  await withQueueLock(() => withQueue(database => writeQueue(database, store => { store.clear(); })));
 }
 
 export async function updateQueuedMatchEvent(
   id: string,
   changes: Pick<OfflineMatchEvent, "eventType" | "elapsedSeconds" | "athleteRegistrationId" | "relatedRegistrationId" | "note">,
 ): Promise<void> {
-  const database = await openQueue();
-  await new Promise<void>((resolve, reject) => {
+  await withQueueLock(() => withQueue(database => new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, "readwrite");
     const store = transaction.objectStore(STORE_NAME);
     const request = store.get(id);
@@ -117,8 +125,8 @@ export async function updateQueuedMatchEvent(
     request.onerror = () => reject(request.error ?? new Error("Não foi possível ler o evento."));
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error ?? new Error("Não foi possível atualizar o evento."));
-  });
-  database.close();
+    transaction.onabort = () => reject(transaction.error ?? new Error("A atualização do evento foi cancelada."));
+  })));
 }
 
 export async function flushQueuedMatchEvents(
@@ -126,12 +134,14 @@ export async function flushQueuedMatchEvents(
   matchId?: string,
   ownerId?: string,
 ): Promise<number> {
-  const events = await readQueuedMatchEvents(matchId, ownerId);
-  let synced = 0;
-  for (const event of events) {
-    await sync(event);
-    await removeQueuedMatchEvent(event.id);
-    synced += 1;
-  }
-  return synced;
+  return withQueueLock(async () => {
+    const events = await readQueuedMatchEvents(matchId, ownerId);
+    let synced = 0;
+    for (const event of events) {
+      await sync(event);
+      await removeEvent(event.id);
+      synced += 1;
+    }
+    return synced;
+  });
 }

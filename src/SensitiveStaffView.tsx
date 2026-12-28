@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { signOutAndClearOfflineData } from "./lib/session-cleanup";
 
 type AvailabilityStatus = "available" | "restricted" | "unavailable";
 type TeamSeason = {
@@ -141,7 +142,7 @@ export default function SensitiveStaffView({
           <div className="user-card">
             <div className="avatar">{profile.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>
             <div className="user-name"><strong>{profile.full_name}</strong><small>{isHealth ? "Equipa de saúde" : "Bem-estar"} · {profile.login_code}</small></div>
-            <button className="icon-button" title="Terminar sessão" onClick={() => void client.auth.signOut()}>↗</button>
+            <button className="icon-button" title="Terminar sessão" onClick={() => void signOutAndClearOfflineData(client)}>↗</button>
           </div>
         </div>
       </aside>
@@ -158,7 +159,7 @@ export default function SensitiveStaffView({
               <span>{teamSeason.teams?.name ?? "Equipa"} <i>·</i> {teamSeason.seasons?.name ?? "Época"}</span>
             )}
           </div>
-          <button className="button button-secondary button-small" onClick={() => void client.auth.signOut()}>Terminar sessão</button>
+          <button className="button button-secondary button-small" onClick={() => void signOutAndClearOfflineData(client)}>Terminar sessão</button>
         </header>
 
         <main className="page-content">

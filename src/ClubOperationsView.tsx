@@ -8,6 +8,7 @@ import { certificationSimulation } from "./domain/certification-simulation.js";
 import { certificationMonitor } from "./domain/certification-monitor.js";
 import { downloadCertificationReport } from "./domain/certification-report";
 import { lisbonDay } from "./domain/deadline-alerts.js";
+import { financialEntry, expenseTotals } from "./domain/club-finance.js";
 
 type Section = "overview" | "revenues" | "expenses" | "suppliers" | "inventory" | "facilities" | "sponsors" | "archive" | "certification" | "competitions" | "alerts";
 type Supplier = { id: string; name: string; tax_number: string | null; contact_name: string | null; email: string | null; phone: string | null; notes: string | null; active: boolean };
@@ -142,7 +143,8 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   const extraReceived = revenues.filter(item => item.received_on).reduce((sum, item) => sum + item.amount, 0);
   const totalReceived = payments.reduce((sum, item) => sum + item.amount, 0) + extraReceived;
   const totalPending = dueRows.reduce((sum, item) => sum + Math.max(0, item.amount - (paymentsByDue.get(item.id) ?? 0)), 0);
-  const totalExpenses = expenses.reduce((sum, item) => sum + item.amount, 0);
+  const expenseSummary = expenseTotals(expenses);
+  const totalExpenses = expenseSummary.total;
   const activeSponsorValue = sponsors.filter((item) => item.status === "active").reduce((sum, item) => sum + (item.amount ?? 0), 0);
   const alerts = useMemo(() => buildAlerts({ dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors, todayKey }), [dueRows, paymentsByDue, documents, registrationAlerts, athleteDocumentAlerts, matchAlerts, maintenance, bookings, criteria, sponsors, todayKey]);
   const visibleAlerts = alerts.filter((item) => !dismissedAlerts.includes(item.key));
@@ -170,13 +172,17 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
 
   async function addExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; const f = new FormData(form);
-    const ok = await saveRow("club_expenses", { club_id: clubId, supplier_id: str(f, "supplier") || null, team_season_id: str(f, "team") || null, description: str(f, "description").trim(), category: str(f, "category"), amount: Number(f.get("amount")), incurred_on: str(f, "date"), due_date: str(f, "due") || null, paid_at: str(f, "paid") || null, payment_method: str(f, "paid") ? str(f, "method") || "other" : null, reference: str(f, "reference") || null, created_by: profileId }, "Despesa registada.");
+    const entry = financialEntry(str(f, "description"), f.get("amount"), [str(f, "date"), str(f, "due"), str(f, "paid")]);
+    if (entry.error || entry.amount === undefined || !entry.title) { setMessage(entry.error ?? "Dados inválidos."); return; }
+    const ok = await saveRow("club_expenses", { club_id: clubId, supplier_id: str(f, "supplier") || null, team_season_id: str(f, "team") || null, description: entry.title, category: str(f, "category"), amount: entry.amount, incurred_on: str(f, "date"), due_date: str(f, "due") || null, paid_at: str(f, "paid") || null, payment_method: str(f, "paid") ? str(f, "method") || "other" : null, reference: str(f, "reference").trim() || null, created_by: profileId }, "Despesa registada.");
     if (ok) form.reset();
   }
   async function addRevenue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; const f = new FormData(form);
     const received = str(f, "received");
-    const ok = await saveRow("club_revenues", { club_id: clubId, description: str(f, "description").trim(), category: str(f, "category"), amount: Number(f.get("amount")), expected_on: str(f, "expected"), received_on: received || null, payment_method: received ? str(f, "method") : null, reference: str(f, "reference").trim() || null, created_by: profileId }, "Receita registada.");
+    const entry = financialEntry(str(f, "description"), f.get("amount"), [str(f, "expected"), received]);
+    if (entry.error || entry.amount === undefined || !entry.title) { setMessage(entry.error ?? "Dados inválidos."); return; }
+    const ok = await saveRow("club_revenues", { club_id: clubId, description: entry.title, category: str(f, "category"), amount: entry.amount, expected_on: str(f, "expected"), received_on: received || null, payment_method: received ? str(f, "method") : null, reference: str(f, "reference").trim() || null, created_by: profileId }, "Receita registada.");
     if (ok) form.reset();
   }
   async function addSupplier(event: FormEvent<HTMLFormElement>) {
@@ -191,7 +197,8 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
     if (ok) form.reset();
   }
   async function updateRevenue(id: string, method: string) {
-    const { error } = await client.from("club_revenues").update({ received_on: method === "pending" ? null : today(), payment_method: method === "pending" ? null : method }).eq("id", id).eq("club_id", clubId);
+    const existing = revenues.find(item => item.id === id);
+    const { error } = await client.from("club_revenues").update({ received_on: method === "pending" ? null : existing?.received_on ?? today(), payment_method: method === "pending" ? null : method }).eq("id", id).eq("club_id", clubId);
     if (error) setMessage(error.message); else { setMessage("Estado da receita atualizado."); setReload(value => value + 1); }
   }
   async function toggleSupplier(item: Supplier) {
@@ -300,7 +307,8 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   }
   async function updateExpensePayment(id: string, method: string) {
     const paid = method !== "pending";
-    const { error } = await client.from("club_expenses").update({ paid_at: paid ? today() : null, payment_method: paid ? method : null }).eq("id", id);
+    const existing = expenses.find(item => item.id === id);
+    const { error } = await client.from("club_expenses").update({ paid_at: paid ? existing?.paid_at ?? today() : null, payment_method: paid ? method : null }).eq("id", id).eq("club_id", clubId);
     if (error) setMessage("Não foi possível atualizar o pagamento da despesa: " + error.message);
     else { setMessage(paid ? "Despesa marcada como paga." : "Despesa voltou a pendente."); setReload((value) => value + 1); }
   }
@@ -406,7 +414,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
           <form onSubmit={(event) => void addExpense(event)}><div className="form-grid">
             <label className="field-wide">Descrição<input name="description" required maxLength={200} placeholder="Ex.: compra de bolas" /></label>
             <label>Categoria<select name="category" required>{expenseCategories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-            <label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" required /></label>
+            <label>Valor (€)<input name="amount" type="number" min="0.01" max="99999999.99" step="0.01" required /></label>
             <label>Data<input name="date" type="date" defaultValue={today()} required /></label>
             <label>Equipa<select name="team" defaultValue=""><option value="">Todo o clube</option>{teamSeasons.map((item) => <option key={item.id} value={item.id}>{teamTitle(item)}</option>)}</select></label>
             <label>Fornecedor<select name="supplier" defaultValue=""><option value="">Sem fornecedor</option>{suppliers.filter(item => item.active).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -417,6 +425,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
           </div><button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "＋ Registar despesa"}</button></form>
         </section></FormDisclosure>
         <section className="panel"><div className="panel-heading"><div><p className="eyebrow">Histórico</p><h2>Despesas · {money(totalExpenses)}</h2></div></div>
+          <div className="ops-summary-grid"><SummaryCard label="Pago" value={money(expenseSummary.paid)} detail="Despesas pagas" /><SummaryCard label="Por pagar" value={money(expenseSummary.pending)} detail="Despesas pendentes" /></div>
           {expenses.length ? <div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>Despesa</th><th>Categoria</th><th>Equipa</th><th>Data</th><th>Pagamento</th><th>Valor</th><th></th></tr></thead><tbody>{expenses.map((item) => <tr key={item.id}><td>{item.description}</td><td>{labelExpense(item.category)}</td><td>{teamLabel(item.team_season_id)}</td><td>{formatDate(item.incurred_on)}</td><td><select value={item.paid_at ? item.payment_method ?? "other" : "pending"} aria-label={`Estado de pagamento da despesa ${item.description}`} onChange={(event) => void updateExpensePayment(item.id, event.target.value)}><option value="pending">Pendente</option><option value="transfer">Transferência</option><option value="cash">Dinheiro</option><option value="card">Cartão</option><option value="mbway">MB WAY</option><option value="other">Outro método</option></select></td><td>{money(item.amount)}</td><td><button className="text-button danger-text" onClick={() => void deleteRow("club_expenses", item.id, `Apagar a despesa “${item.description}”?`, "Despesa removida.")}>Apagar</button></td></tr>)}</tbody></table></div> : <EmptyState title="Sem despesas registadas" detail="Adiciona os custos do clube para obteres um resumo financeiro." />}
         </section>
       </>}
@@ -481,7 +490,7 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
           const mandatoryItems = matching.filter(item => item.mandatory);
           const mandatoryOk = mandatoryItems.length > 0 && mandatoryItems.every(item => item.status === "complete");
           const mandatoryPending = mandatoryItems.filter(item => item.status !== "complete").length;
-          const score = matching.filter(item => item.category !== "Acesso" && item.category !== "Verificação documental" && item.category !== "Referência anterior" && item.status === "complete").reduce((sum, item) => sum + item.points, 0);
+          const score = certificationSimulation(certificationAreas, visibleCriteria, {}, stars).current;
           const completed = matching.filter(item => item.status === "complete").length;
           const accessPending = matching.filter(item => item.category === "Acesso" && item.status !== "complete").length;
           const missingEvidence = matching.filter(item => item.status === "complete" && !item.evidence_document_id).length;
@@ -533,7 +542,7 @@ function CertificationDocuments({ criteria, documents, busy, onUpdate, onOpen, o
     <div className="cert-sim-summary">
       <article><small>Sem comprovativo</small><strong>{monitor.missing}</strong><span>Itens por associar</span></article>
       <article><small>Prazos vencidos</small><strong>{monitor.overdue}</strong><span>Itens por concluir</span></article>
-      <article><small>A acompanhar</small><strong>{monitor.upcoming + monitor.expiring}</strong><span>Prazos próximos ou documentos a expirar</span></article>
+      <article><small>A acompanhar</small><strong>{monitor.attention}</strong><span>Prazos próximos ou documentos a expirar</span></article>
     </div>
     <div className="cert-sim-target" aria-label="Filtrar acompanhamento">{([["all", "Todos"], ["missing", "Sem comprovativo"], ["deadlines", "Prazos e validade"]] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
     {monitor.groups.map(([area, rows]) => {

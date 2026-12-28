@@ -16,9 +16,20 @@ const key = (d: Date) => [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"
 const format = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString("pt-PT", opts);
 const clock = (d: Date) => d.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 const minutes = (d: Date) => d.getHours()*60+d.getMinutes();
+// Clip a session at midnight when drawing it in the day's time grid.
+const eventEndMinute = (e: CalendarEvent) => {
+  const start = new Date(e.start);
+  const end = e.end ? new Date(e.end) : null;
+  if (!end || !Number.isFinite(end.getTime()) || end <= start) return Math.min(1440, minutes(start) + 60);
+  return key(end) === key(start) ? minutes(end) : 1440;
+};
 const startOfMonth = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
-const timeText = (e: CalendarEvent) => e.timeConfirmed === false ? "Hora por confirmar" :
-  clock(new Date(e.start)) + (e.end ? " – " + clock(new Date(e.end)) : "");
+const timeText = (e: CalendarEvent) => {
+  if (e.timeConfirmed === false) return "Hora por confirmar";
+  const start = new Date(e.start), end = e.end ? new Date(e.end) : null;
+  return clock(start) + (end && Number.isFinite(end.getTime()) && end > start
+    ? " – " + clock(end) + (key(end) !== key(start) ? " (+1 dia ou mais)" : "") : "");
+};
 
 function exportCalendar(events: CalendarEvent[], team: string) {
   const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
@@ -57,7 +68,7 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
   const first = view === "month" ? monday(startOfMonth(date)) : view === "day" ? date : monday(date);
   const days = Array.from({length: view === "month" ? 42 : view === "day" ? 1 : 7}, (_, i) => addDays(first,i));
   const filtered = useMemo(() => events.filter(e => (e.kind === "training" ? training : matches) && Number.isFinite(new Date(e.start).getTime()))
-    .sort((a,b) => a.start.localeCompare(b.start)), [events,training,matches]);
+    .sort((a,b) => new Date(a.start).getTime() - new Date(b.start).getTime() || a.title.localeCompare(b.title, "pt-PT")), [events,training,matches]);
   const byDay = new Map<string, CalendarEvent[]>();
   for (const e of filtered) {
     const k = key(new Date(e.start)); byDay.set(k,[...(byDay.get(k) ?? []),e]);
@@ -74,7 +85,7 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
     format(first,{day:"numeric",month:"short"}) + " – " + format(last,{day:"numeric",month:"short",year:"numeric"});
   const timed = filtered.filter(e => e.timeConfirmed !== false && days.some(d => key(d) === key(new Date(e.start))));
   const minHour = timed.length ? Math.max(0, Math.min(...timed.map(e => new Date(e.start).getHours())) - 1) : 8;
-  const maxHour = Math.min(24, Math.max(minHour + 4, ...timed.map(e => Math.ceil((e.end ? minutes(new Date(e.end)) : minutes(new Date(e.start))+60)/60) + 1)));
+  const maxHour = Math.min(24, Math.max(minHour + 4, ...timed.map(e => Math.ceil(eventEndMinute(e)/60) + 1)));
   const hours = Array.from({length: Math.max(1,maxHour-minHour)},(_,i)=>minHour+i);
   function printCalendar() {
     setPrintOpen(true);
@@ -122,7 +133,7 @@ export default function TeamCalendar({ events, teamName, onOpen, canOpen }: {
           const slots: number[] = [];
           const layout = entries.map(e => {
             const start = minutes(new Date(e.start));
-            const end = Math.max(start+30, e.end ? minutes(new Date(e.end)) : start+60);
+            const end = Math.min(1440, Math.max(start+30, eventEndMinute(e)));
             let col = slots.findIndex(t => t <= start);
             if (col < 0) col = slots.length;
             slots[col] = end;

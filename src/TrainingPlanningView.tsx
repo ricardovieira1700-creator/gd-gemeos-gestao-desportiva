@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import TacticalBoard, { TacticalBoardPreview } from "./TacticalBoard";
 import ActionDialog from "./ActionDialog";
 import { TrainingRsvpManager } from "./TrainingRsvp";
+import { matchesTrainingFilters, trainingTimeRange } from "./domain/training-planning.js";
 
 type Profile = { id: string; club_id: string; full_name: string; role: "admin" | "coach" | "coordinator" | "secretary" | "fiscal" | "health_staff" | "wellbeing_staff" };
 type TeamSeason = {
@@ -245,11 +246,10 @@ export default function TrainingPlanningView({
     const searchable = [item.title, item.primary_coach, item.assistant_coach, item.technical_tactical_objective,
       item.physical_objective, item.psychosocial_objective, item.post_training_notes,
       ...itemExercises.map((exercise) => exercise.title + " " + exercise.description)].join(" ").toLocaleLowerCase("pt-PT");
-    return (!search || searchable.includes(search.toLocaleLowerCase("pt-PT")))
-      && (!filterMonth || item.starts_at.slice(0, 7) === filterMonth)
-      && (!filterPeriod || (() => { const period = periods.find((entry) => entry.id === filterPeriod); const date = item.starts_at.slice(0, 10); return !!period && date >= period.starts_on && date <= period.ends_on; })())
-      && (!filterMicro || item.microcycle_id === filterMicro)
-      && (!filterCoach || item.primary_coach === filterCoach);
+    return matchesTrainingFilters(item, {
+      searchable, search, month: filterMonth, periodId: filterPeriod,
+      period: periods.find((entry) => entry.id === filterPeriod), microId: filterMicro, coach: filterCoach,
+    });
   }), [sessions, exercises, search, filterMonth, filterPeriod, filterMicro, filterCoach, periods]);
   const presentCount = attendance.filter((item) => item.status === "present").length;
 
@@ -270,6 +270,7 @@ export default function TrainingPlanningView({
     const nextWeek = new Date(session.starts_at);
     nextWeek.setDate(nextWeek.getDate() + 7);
     copy.id = undefined;
+    copy.ends_at = null;
     copy.title = session.title + " · cópia";
     copy.starts_at = localDateTime(nextWeek.toISOString());
     copy.session_number = null;
@@ -320,15 +321,18 @@ export default function TrainingPlanningView({
   async function saveSession(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editor) return;
+    const duration = Number(editor.duration_total_minutes || 0);
+    const range = trainingTimeRange(editor.starts_at, duration);
+    if (!range || (editor.arrival_at && Number.isNaN(new Date(editor.arrival_at).getTime()))) {
+      setNotice("Verifica a data, a hora e a duração do treino (1 a 240 minutos).");
+      return;
+    }
     setSaving(true);
     setNotice("");
-    const start = new Date(editor.starts_at);
-    const duration = Number(editor.duration_total_minutes || 0);
     const sessionPayload = {
       team_season_id: teamSeason.id,
       title: editor.title.trim() || `Treino${editor.session_number ? " n.º " + editor.session_number : ""}`,
-      starts_at: start.toISOString(),
-      ends_at: new Date(start.getTime() + duration * 60000).toISOString(),
+      ...range,
       venue: editor.venue?.trim() || null,
       meeting_point: editor.meeting_point?.trim() || null,
       arrival_at: editor.arrival_at ? new Date(editor.arrival_at).toISOString() : null,
@@ -362,6 +366,9 @@ export default function TrainingPlanningView({
       const { data, error } = await client.from("training_sessions").insert(sessionPayload).select("id").single();
       if (error || !data) { setSaving(false); setNotice("Não foi possível criar a ficha: " + errorText(error)); return; }
       sessionId = data.id as string;
+      // Keep the new id if an upload or exercise save fails, so a retry edits
+      // this session instead of creating another one.
+      setEditor(current => current ? { ...current, id: sessionId } : current);
     }
     const preparedExercises: Record<string, unknown>[] = [];
     for (const [index, exercise] of editor.exercises.entries()) {

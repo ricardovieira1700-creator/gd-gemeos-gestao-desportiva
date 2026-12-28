@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { staffAreas, type StaffArea } from "./domain/staff-areas";
 import { staffRoleLabel } from "./domain/staff-access.js";
@@ -17,24 +17,30 @@ export default function StaffAreaAccessView({ client, clubId }: {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const requestVersion = useRef(0);
 
   useEffect(() => {
     let active = true;
     async function load() {
       setLoading(true);
       setError("");
-      const [profiles, permissions] = await Promise.all([
-        client.from("profiles").select("id, full_name, role, is_active")
-          .eq("club_id", clubId).in("role", ["coach", "coordinator"]).order("full_name"),
-        client.from("staff_area_permissions").select("profile_id, areas"),
-      ]);
+      setAccounts([]); setSelected(""); setAreas([]); setSavedAreas([]);
+      setNotice("");
+      requestVersion.current++;
+      const profiles = await client.from("profiles").select("id, full_name, role, is_active")
+        .eq("club_id", clubId).in("role", ["coach", "coordinator"]).order("full_name");
       if (!active) return;
-      if (profiles.error || permissions.error) {
+      if (profiles.error) throw profiles.error;
+      const list = (profiles.data ?? []) as Account[];
+      const permissions = list.length
+        ? await client.from("staff_area_permissions").select("profile_id, areas").in("profile_id", list.map(account => account.id))
+        : { data: [], error: null };
+      if (!active) return;
+      if (permissions.error) {
         setError("Não foi possível carregar os acessos. Tenta novamente.");
         setLoading(false);
         return;
       }
-      const list = (profiles.data ?? []) as Account[];
       const byId = new Map((permissions.data ?? []).map((row: { profile_id: string; areas: StaffArea[] }) => [row.profile_id, row.areas]));
       setAccounts(list);
       setSelected(list[0]?.id ?? "");
@@ -43,20 +49,22 @@ export default function StaffAreaAccessView({ client, clubId }: {
       setLoading(false);
     }
     void load().catch(() => { if (active) { setError("Não foi possível carregar os acessos."); setLoading(false); } });
-    return () => { active = false; };
+    return () => { active = false; requestVersion.current++; };
   }, [client, clubId]);
 
   async function selectAccount(id: string) {
+    const version = ++requestVersion.current;
     setBusy(true); setNotice(""); setError("");
     try {
       const { data, error: loadError } = await client.from("staff_area_permissions")
         .select("areas").eq("profile_id", id).maybeSingle();
+      if (version !== requestVersion.current) return;
       if (loadError) throw loadError;
       setSelected(id);
       setAreas(data?.areas ?? []);
       setSavedAreas(data?.areas ?? []);
-    } catch { setError("Não foi possível carregar as áreas deste utilizador."); }
-    finally { setBusy(false); }
+    } catch { if (version === requestVersion.current) setError("Não foi possível carregar as áreas deste utilizador."); }
+    finally { if (version === requestVersion.current) setBusy(false); }
   }
 
   const changed = [...areas].sort().join(",") !== [...savedAreas].sort().join(",");

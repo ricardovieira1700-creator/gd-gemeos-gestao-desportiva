@@ -1,15 +1,16 @@
 import { ClubPdf, downloadClubPdf } from "./club-pdf";
 import { certificationAreas } from "./certification-reference";
 import { certificationMonitor } from "./certification-monitor.js";
+import { certificationSimulation } from "./certification-simulation.js";
 
-type Criterion = { id: string; title: string; category: string; status: string; due_on: string | null; evidence_document_id: string | null; points: number };
+type Criterion = { id: string; title: string; category: string; status: string; due_on: string | null; evidence_document_id: string | null; points: number; target_stars: number; mandatory: boolean };
 type Document = { id: string; title: string; expires_on: string | null };
 
 export function makeCertificationReport(season: string, criteria: Criterion[], documents: Document[], today: string) {
   const monitor = certificationMonitor(certificationAreas, criteria, documents, today);
   const pdf = new ClubPdf("Relatório de certificação", "Época " + season + " · Preparação interna · " + today);
   pdf.section("Resumo da preparação");
-  const score = criteria.filter(c => c.category === "Área de avaliação" && c.status === "complete").reduce((sum, c) => sum + c.points, 0);
+  const score = certificationSimulation(certificationAreas, criteria, {}, 3).current;
   pdf.paragraph("Pontuação registada nas áreas concluídas · " + score.toLocaleString("pt-PT") + " pontos", 12, true);
   pdf.paragraph(`Sem comprovativo associado: ${monitor.missing} · Prazos vencidos: ${monitor.overdue}`);
   pdf.paragraph(`Prazos próximos (14 dias): ${monitor.upcoming} · Documentos a expirar (30 dias): ${monitor.expiring}`);

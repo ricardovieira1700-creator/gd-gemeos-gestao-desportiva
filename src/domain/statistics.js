@@ -47,14 +47,14 @@ export function calculateSeasonStatistics(players, matches, squads, events, atte
 
     const matchEvents = events.filter((item) => item.match_id === match.id);
     const substitutions = matchEvents
-      .filter((item) => item.event_type === "substitution" && item.athlete_registration_id && item.related_registration_id)
+      .filter((item) => item.event_type === "substitution")
       .map((item) => ({
         elapsedSeconds: item.elapsed_seconds,
-        outgoingAthleteId: item.athlete_registration_id,
-        incomingAthleteId: item.related_registration_id,
+        outgoingAthleteId: item.athlete_registration_id ?? "",
+        incomingAthleteId: item.related_registration_id ?? "",
         sequence: item.sequence_number,
       }));
-    const duration = Math.max(1, match.actual_duration_seconds ?? match.period_count * match.period_length_minutes * 60);
+    const duration = match.actual_duration_seconds ?? match.period_count * match.period_length_minutes * 60;
     try {
       const played = calculatePlayedSeconds(
         matchSquad.map((item) => ({ athleteId: item.registration_id, starter: item.squad_role === "starter" })),
@@ -83,11 +83,11 @@ export function calculateSeasonStatistics(players, matches, squads, events, atte
   for (const review of reviews) {
     const row = rows.get(review.registration_id);
     if (!row) continue;
-    if (review.technical_rating !== null) {
+    if (review.technical_rating !== null && Number.isFinite(Number(review.technical_rating))) {
       row.technicalTotal += Number(review.technical_rating);
       row.technicalCount += 1;
     }
-    if (review.tactical_rating !== null) {
+    if (review.tactical_rating !== null && Number.isFinite(Number(review.tactical_rating))) {
       row.tacticalTotal += Number(review.tactical_rating);
       row.tacticalCount += 1;
     }
@@ -96,9 +96,9 @@ export function calculateSeasonStatistics(players, matches, squads, events, atte
   let attended = 0, attendanceSessions = 0;
   for (const item of attendance) {
     if (item.status === "pending") continue;
-    attendanceSessions += 1;
     const row = rows.get(item.registration_id);
     if (!row) continue;
+    attendanceSessions += 1;
     row.attendanceSessions += 1;
     if (item.status === "present" || item.status === "conditioned") {
       row.attended += 1;
