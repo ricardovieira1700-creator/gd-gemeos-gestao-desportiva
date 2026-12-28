@@ -6,6 +6,7 @@ import type { EvolutionTeamSeason } from "./EvolutionView";
 import ClubOperationsView from "./ClubOperationsView";
 import WhatsAppAutomationView from "./WhatsAppAutomationView";
 import WhatsAppLocalView from "./WhatsAppLocalView";
+import ProductionCheckView from "./ProductionCheckView";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
 type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean; date_of_birth: string | null; membership_renewal_date: string | null; whatsapp_opt_in_at: string | null; whatsapp_opt_out_at: string | null; whatsapp_opt_in_source: string | null; whatsapp_opt_in_purpose: string | null };
@@ -42,7 +43,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
   openDeadlines?: boolean;
   onDeadlinesOpened?: () => void;
 }) {
-  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "formacao" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes">(openDeadlines && accessMode === "admin" ? "operacoes" : accessMode === "secretary" ? "socios" : "equipas");
+  const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "formacao" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes" | "verificacao">(openDeadlines && accessMode === "admin" ? "operacoes" : accessMode === "secretary" ? "socios" : "equipas");
   const [whatsappMode, setWhatsappMode] = useState<"business" | "web">("business");
   const [showDeadlines, setShowDeadlines] = useState(openDeadlines);
   useEffect(() => {
@@ -114,14 +115,14 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
         client.from("athletes").select("id, full_name, date_of_birth").eq("club_id", clubId).order("full_name"),
       ]);
       if (!active) return;
-      if (memberResult.error || dueResult.error || paymentResult.error || communicationResult.error) {
-        setMessage("Não foi possível carregar todos os dados de sócios e finanças. Confirma as permissões e tenta novamente.");
+      if (memberResult.error || dueResult.error || paymentResult.error || communicationResult.error || athleteResult.error) {
+        setMessage("Não foi possível carregar todos os dados do clube. Os dados já apresentados foram mantidos. Atualiza antes de fazer alterações.");
       }
-      setMembers((memberResult.data ?? []) as Member[]);
-      setAthletes((athleteResult.data ?? []) as ClubAthlete[]);
-      setDues(((dueResult.data ?? []) as Due[]).map((due) => ({ ...due, amount: Number(due.amount) })));
-      setPayments(((paymentResult.data ?? []) as Payment[]).map((payment) => ({ ...payment, amount: Number(payment.amount) })));
-      setCommunications((communicationResult.data ?? []) as Communication[]);
+      if (!memberResult.error) setMembers((memberResult.data ?? []) as Member[]);
+      if (!athleteResult.error) setAthletes((athleteResult.data ?? []) as ClubAthlete[]);
+      if (!dueResult.error) setDues(((dueResult.data ?? []) as Due[]).map((due) => ({ ...due, amount: Number(due.amount) })));
+      if (!paymentResult.error) setPayments(((paymentResult.data ?? []) as Payment[]).map((payment) => ({ ...payment, amount: Number(payment.amount) })));
+      if (!communicationResult.error) setCommunications((communicationResult.data ?? []) as Communication[]);
       setLoading(false);
     }
     void load();
@@ -476,6 +477,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
         <button type="button" className={section === "comunicacao" ? "selected" : ""} onClick={() => setSection("comunicacao")}>Comunicação</button>
         <button type="button" className={section === "whatsapp" ? "selected" : ""} onClick={() => setSection("whatsapp")}>WhatsApp</button>
         {accessMode === "admin" && <button type="button" className={section === "operacoes" ? "selected" : ""} onClick={() => setSection("operacoes")}>Outras áreas</button>}
+        {accessMode === "admin" && <button type="button" className={section === "verificacao" ? "selected" : ""} onClick={() => setSection("verificacao")}>Estado do sistema</button>}
       </div>
       {loading ? <div className="center-inline"><span className="loader" />A carregar sócios e finanças…</div> : (
         <>
@@ -658,6 +660,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
             </div>
           )}
         {accessMode === "admin" && section === "operacoes" && <ClubOperationsView client={client} clubId={clubId} profileId={profileId} teamSeasons={teamSeasons} openAlerts={showDeadlines} />}
+        {accessMode === "admin" && section === "verificacao" && <ProductionCheckView client={client} clubId={clubId} />}
         </>
       )}
     </div>

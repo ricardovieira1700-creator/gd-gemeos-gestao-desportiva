@@ -2491,3 +2491,10 @@ body::before { background: #d7d6d1; height: 2px; }
 .birthday-dialog li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #393939; }
 .birthday-dialog li span { color: #bbb; }
 @media (max-width: 800px) { .birthday-toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+
+/* Allow club navigation to wrap beside the desktop sidebar on tablets. */
+@media (min-width: 721px) and (max-width: 1050px) {
+  .page-content .page-stack { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .club-tabs { width: 100%; }
+  .club-tabs button { white-space: normal; min-width: 0; }
+}

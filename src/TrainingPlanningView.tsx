@@ -8,6 +8,7 @@ import { TrainingRsvpManager } from "./TrainingRsvp";
 import { matchesTrainingFilters, trainingTimeRange } from "./domain/training-planning.js";
 import TrainingCatalogPicker, { type CatalogRow } from "./TrainingCatalogPicker";
 import { catalogToExercise, svgToPng } from "./domain/training-catalog.js";
+import { pickTemplateFields, templatePlanFields, templateExerciseFields } from "./domain/training-templates.js";
 
 type Profile = { id: string; club_id: string; full_name: string; role: "admin" | "coach" | "coordinator" | "secretary" | "fiscal" | "health_staff" | "wellbeing_staff" };
 type TeamSeason = {
@@ -53,6 +54,10 @@ type Session = {
   initial_space: string | null; initial_rules: string | null; final_duration_minutes: number | null;
   final_description: string | null; athlete_feedback: string | null; post_training_notes: string | null;
   execution_notes?: string | null; execution_recorded_at?: string | null;
+};
+type TrainingTemplate = {
+  id: string; title: string; created_by: string; created_at: string;
+  plan: Partial<SessionDraft>; exercises: Array<Partial<Exercise> & { duration_minutes: number | string; board_data?: unknown }>;
 };
 type Attendance = { training_session_id: string; registration_id: string; status: string; note?: string | null; marked_by?: string | null };
 type Venue = { id: string; name: string; surface: string | null; dimensions: string | null; active: boolean };
@@ -132,7 +137,7 @@ export default function TrainingPlanningView({
   registrations: Registration[]; setNotice: (message: string) => void; onCreated: () => void;
   request: { sessionId?: string; startsAt?: string; action?: "details" | "confirmations" } | null; onRequestHandled: () => void;
 }) {
-  const [section, setSection] = useState<"overview" | "plan" | "archive">("overview");
+  const [section, setSection] = useState<"overview" | "plan" | "archive" | "templates">("overview");
   const [macros, setMacros] = useState<Macrocycle[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
   const [microcycles, setMicrocycles] = useState<Microcycle[]>([]);
@@ -142,6 +147,10 @@ export default function TrainingPlanningView({
   const [venues, setVenues] = useState<Venue[]>([]);
   const [libraryExercises, setLibraryExercises] = useState<LibraryExercise[]>([]);
   const [librarySearch, setLibrarySearch] = useState("");
+  const [templates, setTemplates] = useState<TrainingTemplate[]>([]);
+  const [templateError, setTemplateError] = useState("");
+  const [templateBusy, setTemplateBusy] = useState("");
+  const [templateSearch, setTemplateSearch] = useState("");
   const [executionSession, setExecutionSession] = useState<Session | null>(null);
   const [requestedRsvp, setRequestedRsvp] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -151,6 +160,7 @@ export default function TrainingPlanningView({
   const [exerciseDraft, setExerciseDraft] = useState<Exercise | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [sessionCatalogOpen, setSessionCatalogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [attendanceBusy, setAttendanceBusy] = useState("");
   const [search, setSearch] = useState("");
@@ -225,7 +235,19 @@ export default function TrainingPlanningView({
     setLoading(false);
   }
 
+  async function loadTemplates() {
+    const { data, error } = await client.from("training_session_templates").select("*")
+      .eq("club_id", profile.club_id).order("created_at", { ascending: false });
+    if (error) {
+      setTemplates([]);
+      setTemplateError("Não foi possível carregar os modelos partilhados. Confirma a atualização da base de dados.");
+      return;
+    }
+    setTemplateError("");
+    setTemplates((data ?? []) as TrainingTemplate[]);
+  }
   useEffect(() => { void loadAll(); }, [client, teamSeason.id, profile.club_id]);
+  useEffect(() => { void loadTemplates(); }, [client, profile.club_id]);
 
   useEffect(() => {
     if (!request || loading) return;
@@ -267,6 +289,79 @@ export default function TrainingPlanningView({
     setSection("overview");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+  async function shareSession(session: Session) {
+    if (templateBusy) return;
+    setTemplateBusy(session.id);
+    const copied: string[] = [];
+    let submitted = false;
+    try {
+      const paths: Record<string, string> = {};
+      for (const exercise of exercises[session.id] ?? []) {
+        if (!exercise.diagram_path) continue;
+        if (exercise.diagram_path.startsWith(`library/${profile.club_id}/`)) continue;
+        if (!exercise.id) throw new Error("Exercício sem identificação.");
+        const { data, error } = await client.storage.from("training-diagrams").download(exercise.diagram_path);
+        if (error || !data) throw new Error("Não foi possível obter um diagrama.");
+        const extension = exercise.diagram_path.split(".").pop()?.toLowerCase();
+        const suffix = extension && ["png", "jpg", "jpeg", "webp"].includes(extension) ? extension : "png";
+        const path = `library/${profile.club_id}/${crypto.randomUUID()}.${suffix}`;
+        const upload = await client.storage.from("training-diagrams").upload(path, data, { contentType: data.type || "image/png", upsert: false });
+        if (upload.error) throw new Error("Não foi possível copiar um diagrama.");
+        copied.push(path);
+        paths[exercise.id] = path;
+      }
+      // A lost response can still mean the database committed the template.
+      // Keep copied diagrams once the RPC has been submitted.
+      submitted = true;
+      const { error } = await client.rpc("share_training_session_template", { p_session: session.id, p_diagrams: paths });
+      if (error) throw new Error(errorText(error));
+      await loadTemplates();
+      setNotice("Modelo partilhado com os treinadores do clube.");
+    } catch (error) {
+      if (!submitted && copied.length) await client.storage.from("training-diagrams").remove(copied);
+      setNotice(submitted ? "Não foi possível confirmar a partilha. Verifica os modelos antes de tentar novamente. " + errorText(error)
+        : "Não foi possível partilhar o modelo: " + errorText(error));
+    } finally { setTemplateBusy(""); }
+  }
+
+  async function useTemplate(template: TrainingTemplate) {
+    if (templateBusy) return;
+    setTemplateBusy(template.id);
+    try {
+      const rows = await Promise.all(template.exercises.map(async item => {
+        const fields = pickTemplateFields(item as Record<string, unknown>, templateExerciseFields);
+        let diagramUrl = "";
+        if (item.diagram_path) {
+          const { data, error } = await client.storage.from("training-diagrams").createSignedUrl(item.diagram_path, 3600);
+          if (error || !data?.signedUrl) throw new Error("Não foi possível abrir um diagrama do modelo.");
+          diagramUrl = data.signedUrl;
+        }
+        return { ...emptyExercise(), ...fields, duration_minutes: String(item.duration_minutes),
+          diagram_url: diagramUrl,
+          board_data: typeof item.board_data === "string" ? item.board_data : JSON.stringify(item.board_data ?? { markers: [], strokes: [] }),
+          save_to_library: false } as Exercise;
+      }));
+      closeExerciseComposer();
+      const draft = draftFromSession(undefined, [], profile.full_name);
+      const plan = pickTemplateFields(template.plan as Record<string, unknown>, templatePlanFields);
+      setEditor({ ...draft, ...plan, title: template.title, exercises: rows });
+      setSection("overview");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      setNotice("Não foi possível abrir o modelo: " + errorText(error));
+    } finally { setTemplateBusy(""); }
+  }
+
+  async function deleteTemplate(template: TrainingTemplate) {
+    if (templateBusy || !window.confirm("Remover este modelo partilhado? As fichas já criadas mantêm-se.")) return;
+    setTemplateBusy(template.id);
+    const { error } = await client.from("training_session_templates").delete().eq("id", template.id);
+    setTemplateBusy("");
+    if (error) { setNotice("Não foi possível remover o modelo: " + errorText(error)); return; }
+    await loadTemplates();
+    setNotice("Modelo removido.");
+  }
+
   function duplicateSession(session: Session) {
     closeExerciseComposer();
     const copy = draftFromSession(session, exercises[session.id] ?? [], profile.full_name);
@@ -320,6 +415,25 @@ export default function TrainingPlanningView({
     });
     setLibrarySearch("");
     setLibraryOpen(false);
+  }
+
+  async function addCatalogExercises(rows: CatalogRow[]) {
+    const prepared: Exercise[] = [];
+    try {
+      for (const row of rows) {
+        const file = await svgToPng(row.svg);
+        const exercise = catalogToExercise(row);
+        prepared.push({ ...emptyExercise(), ...exercise,
+          description: exercise.description + "\nMaterial: " + row.material + "\nJogadores: " + row.jogadores,
+          diagram_file: file, diagram_url: URL.createObjectURL(file),
+        });
+      }
+      setEditor(current => current ? { ...current, exercises: [...current.exercises, ...prepared].slice(0, 30) } : current);
+      setSessionCatalogOpen(false);
+    } catch (error) {
+      prepared.forEach(item => URL.revokeObjectURL(item.diagram_url));
+      throw error;
+    }
   }
 
   async function chooseCatalogExercise(row: CatalogRow) {
@@ -530,7 +644,7 @@ export default function TrainingPlanningView({
       </div>
 
       <div className="training-tabs" role="tablist" aria-label="Secções do planeamento de treinos">
-        {([ ["overview", "Sessões"], ["plan", "Plano da época"], ["archive", "Arquivo"] ] as const).map(([id, label]) => (
+        {([ ["overview", "Sessões"], ["plan", "Plano da época"], ["templates", "Modelos partilhados"], ["archive", "Arquivo"] ] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={section === id} className={section === id ? "selected" : ""} onClick={() => { closeExerciseComposer(); setSection(id); if (id !== "overview") setEditor(null); }}>{label}</button>
         ))}
         <span className="training-tab-summary">{sessions.length} fichas guardadas</span>
@@ -538,6 +652,18 @@ export default function TrainingPlanningView({
 
       {moduleError && <div className="training-module-error" role="alert"><strong>Planeamento por ativar</strong><span>{moduleError}</span></div>}
       {loading ? <div className="center-inline"><span className="loader" />A carregar planeamento…</div> : !moduleError && <>
+        {section === "templates" && <section className="panel training-panel">
+          <div className="panel-heading"><div><p className="eyebrow">Biblioteca do clube</p><h2>Modelos de sessão</h2><p className="muted">Reutiliza o planeamento de outros treinadores. A nova ficha fica independente do modelo.</p></div></div>
+          <input type="search" value={templateSearch} onChange={event => setTemplateSearch(event.target.value)} placeholder="Pesquisar modelos" aria-label="Pesquisar modelos de sessão" />
+          {templateError && <p role="alert">{templateError}</p>}
+          <div className="training-session-list">{templates.filter(item => item.title.toLocaleLowerCase("pt-PT").includes(templateSearch.toLocaleLowerCase("pt-PT"))).map(item =>
+            <article key={item.id} className="training-session-card"><div className="training-session-main"><h3>{item.title}</h3>
+              <p>{item.plan.duration_total_minutes ?? "—"} min · {item.exercises.length} exercícios · {displayDate(item.created_at)}</p></div>
+              <div className="training-session-actions"><button type="button" className="button button-primary button-small" disabled={!!templateBusy} onClick={() => void useTemplate(item)}>Criar ficha a partir do modelo</button>
+                {(item.created_by === profile.id || profile.role === "admin") && <button type="button" className="text-button" disabled={!!templateBusy} onClick={() => void deleteTemplate(item)}>Remover modelo</button>}</div>
+            </article>)}</div>
+          {!templateError && templates.length === 0 && <p className="training-empty-inline">Ainda não há modelos. Partilha uma ficha guardada na secção Sessões.</p>}
+        </section>}
         {section === "plan" && (
           <div className="training-layout">
             <section className="panel training-panel training-plan-panel">
@@ -599,7 +725,7 @@ export default function TrainingPlanningView({
               <label>Equipa<select value={editor.team_variant ?? ""} onChange={(event) => setEditor({ ...editor, team_variant: event.target.value || null })}><option value="">Equipa principal</option><option value="A">Equipa A</option><option value="B">Equipa B</option><option value="C">Equipa C</option></select></label>
               <label>Microciclo<select value={editor.microcycle_id ?? ""} onChange={(event) => setEditor({ ...editor, microcycle_id: event.target.value || null })}><option value="">Sem microciclo</option>{microcycles.map((item) => <option key={item.id} value={item.id}>{item.title} · {displayDate(item.starts_on)}</option>)}</select></label>
               <label>Treinador principal<input required value={editor.primary_coach ?? ""} onChange={(event) => setEditor({ ...editor, primary_coach: event.target.value })} /></label>
-              <label>Treinador adjunto<input required value={editor.assistant_coach ?? ""} onChange={(event) => setEditor({ ...editor, assistant_coach: event.target.value })} /></label>
+              <label>Treinador adjunto (opcional)<input value={editor.assistant_coach ?? ""} onChange={(event) => setEditor({ ...editor, assistant_coach: event.target.value })} /></label>
               <label>Atletas previstos<input required type="number" min="0" max="100" value={editor.expected_athletes ?? ""} onChange={(event) => setEditor({ ...editor, expected_athletes: Number(event.target.value) || null })} /></label>
               <label>Campo / local<input required list="training-venues" value={editor.venue ?? ""} onChange={(event) => setEditor({ ...editor, venue: event.target.value })} placeholder="Escolher ou escrever" /><datalist id="training-venues">{venues.map((item) => <option key={item.id} value={item.name} />)}</datalist></label>
               <label>Hora de concentração<input type="datetime-local" value={editor.arrival_at ?? ""} onChange={(event) => setEditor({ ...editor, arrival_at: event.target.value })} /></label>
@@ -618,19 +744,26 @@ export default function TrainingPlanningView({
               <label className="training-wide">Descrição<textarea required value={editor.initial_description ?? ""} onChange={(event) => setEditor({ ...editor, initial_description: event.target.value })} /></label>
               <label className="training-wide">Regras / organização<textarea required value={editor.initial_rules ?? ""} onChange={(event) => setEditor({ ...editor, initial_rules: event.target.value })} /></label>
             </div></div>
-            <div className="training-form-section"><div className="training-exercise-heading"><div><h3>Exercícios por fase</h3><p className="muted">Organiza aquecimento, parte fundamental e retorno à calma. Os exercícios podem ser reutilizados por todas as equipas do clube.</p></div><button type="button" className="button button-primary button-small" disabled={editor.exercises.length >= 30} onClick={() => { setLibraryOpen(false); setExerciseDraft(emptyExercise()); }}>＋ Criar exercício</button></div>
+            <div className="training-form-section"><div className="training-exercise-heading"><div><h3>Exercícios por fase</h3><p className="muted">Organiza aquecimento, parte fundamental e retorno à calma. Os exercícios podem ser reutilizados por todas as equipas do clube.</p></div><div className="training-session-actions">
+                <button type="button" className="button button-secondary button-small" disabled={editor.exercises.length >= 30} onClick={() => setSessionCatalogOpen(true)}>Adicionar do catálogo</button>
+                <button type="button" className="button button-primary button-small" disabled={editor.exercises.length >= 30} onClick={() => { setLibraryOpen(false); setExerciseDraft(emptyExercise()); }}>＋ Criar exercício</button>
+              </div></div>
               {editor.exercises.length === 0 && <p className="training-empty-inline">Ainda não adicionaste exercícios. Cria um exercício ou escolhe um da biblioteca do clube.</p>}
               {editor.exercises.map((exercise, index) => <ExerciseEditor key={index} exercise={exercise} index={index} onChange={(next) => setEditor({ ...editor, exercises: editor.exercises.map((item, current) => current === index ? next : item) })} onRemove={() => setEditor({ ...editor, exercises: editor.exercises.filter((_, current) => current !== index) })} canRemove={editor.exercises.length > 1} />)}
             </div>
             <div className="training-form-section"><h3>Parte final · retorno à calma</h3><div className="training-session-grid">
               <label>Duração (min)<input required type="number" min="0" max="120" value={editor.final_duration_minutes ?? ""} onChange={(event) => setEditor({ ...editor, final_duration_minutes: Number(event.target.value) })} /></label>
               <label className="training-wide">Descrição<textarea required value={editor.final_description ?? ""} onChange={(event) => setEditor({ ...editor, final_description: event.target.value })} placeholder="Alongamentos, jogo lúdico, conversa final…" /></label>
-              <label className="training-wide">Feedback dos atletas<textarea required value={editor.athlete_feedback ?? ""} onChange={(event) => setEditor({ ...editor, athlete_feedback: event.target.value })} /></label>
+              <label className="training-wide">Feedback dos atletas (após o treino)<textarea value={editor.athlete_feedback ?? ""} onChange={(event) => setEditor({ ...editor, athlete_feedback: event.target.value })} /></label>
             </div></div>
             <div className="training-form-section"><h3>Observações pós-treino</h3><label className="training-field-full">Cumprimento dos objetivos e incidências<textarea value={editor.post_training_notes ?? ""} onChange={(event) => setEditor({ ...editor, post_training_notes: event.target.value })} placeholder="Regista aspetos coletivos do treino; evita incluir dados clínicos detalhados neste campo." /></label><p className="privacy-hint">Para informação clínica individual, usa a área de saúde com acesso restrito.</p></div>
             <div className="training-save-row"><span>{editor.exercises.reduce((total, item) => total + (Number(item.duration_minutes) || 0), 0) + (Number(editor.initial_duration_minutes) || 0) + (Number(editor.final_duration_minutes) || 0)} min distribuídos pelas fases</span><button type="submit" className="button button-primary" disabled={saving || editor.exercises.length === 0}>{saving ? "A guardar…" : "Guardar ficha"}</button></div>
           </form></ActionDialog>}
 
+          {editor && sessionCatalogOpen && <ActionDialog label="Adicionar exercícios do catálogo" onClose={() => setSessionCatalogOpen(false)}>
+            <TrainingCatalogPicker scope={profile.club_id + ":" + profile.id} initialAge={teamSeason.teams?.category ?? teamSeason.teams?.name}
+              maxSelected={30 - editor.exercises.length} onSelectMany={addCatalogExercises} />
+          </ActionDialog>}
           {editor && exerciseDraft && <ActionDialog label="Criar exercício" onClose={closeExerciseComposer}>
             <section className="training-exercise-modal">
               <div className="training-exercise-modal-heading"><div><p className="eyebrow">Planeamento · Exercício {editor.exercises.length + 1} de 30</p><h2 id="training-exercise-modal-title">Criar exercício</h2><p>Define a dinâmica, organiza o espaço e desenha o esquema tático.</p></div><button type="button" className="exercise-close-button" aria-label="Fechar criação do exercício" onClick={closeExerciseComposer}>×</button></div>
@@ -653,7 +786,7 @@ export default function TrainingPlanningView({
             {sessions.length === 0 ? <div className="training-empty"><strong>Começa pelo primeiro treino</strong><p>Cria uma ficha detalhada ou começa por estruturar o plano anual e os microciclos.</p><div><button className="button button-primary" onClick={startNewSession}>＋ Criar ficha</button><button className="button button-secondary" onClick={() => setSection("plan")}>Preparar plano anual</button></div></div> : <>
               <div className="training-filter-row"><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar tema, exercício ou treinador" /><input type="month" value={filterMonth} onChange={(event) => setFilterMonth(event.target.value)} aria-label="Filtrar por mês" /><select value={filterPeriod} onChange={(event) => setFilterPeriod(event.target.value)}><option value="">Todos os períodos</option>{periods.map((item) => <option key={item.id} value={item.id}>{periodLabels[item.period_type]} · {item.title}</option>)}</select><select value={filterMicro} onChange={(event) => setFilterMicro(event.target.value)}><option value="">Todos os microciclos</option>{microcycles.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><select value={filterCoach} onChange={(event) => setFilterCoach(event.target.value)}><option value="">Todos os treinadores</option>{coaches.map((item) => <option key={item}>{item}</option>)}</select></div>
               <div className="training-bulk-row"><label><input type="checkbox" checked={filteredSessions.length > 0 && filteredSessions.every((item) => selectedPrint.includes(item.id))} onChange={(event) => setSelectedPrint(event.target.checked ? Array.from(new Set([...selectedPrint, ...filteredSessions.map((item) => item.id)])) : selectedPrint.filter((id) => !filteredSessions.some((item) => item.id === id)))} /> Selecionar sessões visíveis</label><button className="button button-secondary button-small" disabled={selectedPrint.length === 0} onClick={() => printSessions(selectedPrint)}>Exportar selecionadas ({selectedPrint.length})</button></div>
-              <div className="training-session-list">{filteredSessions.map((session) => <SessionCard key={session.id} client={client} session={session} exercises={exercises[session.id] ?? []} microcycle={microcycles.find((item) => item.id === session.microcycle_id)} attendance={attendance.filter((item) => item.training_session_id === session.id)} registrations={registrations} onEdit={() => editSession(session)} onDuplicate={() => duplicateSession(session)} onPrint={() => printSessions([session.id])} onExecution={() => setExecutionSession(session)} onRefreshAttendance={refreshSessionAttendance} onAttendance={setAttendanceStatus} busyRegistration={attendanceBusy} canManage={profile.role === "admin" || profile.role === "coach" || profile.role === "coordinator"} />)}</div>
+              <div className="training-session-list">{filteredSessions.map((session) => <SessionCard key={session.id} client={client} session={session} exercises={exercises[session.id] ?? []} microcycle={microcycles.find((item) => item.id === session.microcycle_id)} attendance={attendance.filter((item) => item.training_session_id === session.id)} registrations={registrations} onEdit={() => editSession(session)} onDuplicate={() => duplicateSession(session)} onShare={() => void shareSession(session)} sharing={templateBusy === session.id} onPrint={() => printSessions([session.id])} onExecution={() => setExecutionSession(session)} onRefreshAttendance={refreshSessionAttendance} onAttendance={setAttendanceStatus} busyRegistration={attendanceBusy} canManage={profile.role === "admin" || profile.role === "coach" || profile.role === "coordinator"} />)}</div>
               {filteredSessions.length === 0 && <p className="training-empty-inline">Não há fichas que correspondam a estes filtros.</p>}
             </>}
           </section>
@@ -731,10 +864,10 @@ function ExerciseEditor({ exercise, index, onChange, onRemove, canRemove }: {
   </article>;
 }
 
-function SessionCard({ client, session, exercises, microcycle, attendance, registrations, onEdit, onDuplicate, onPrint, onExecution, onRefreshAttendance, onAttendance, busyRegistration, canManage }: {
+function SessionCard({ client, session, exercises, microcycle, attendance, registrations, onEdit, onDuplicate, onPrint, onExecution, onRefreshAttendance, onAttendance, busyRegistration, canManage, onShare, sharing }: {
   client: SupabaseClient<any>;
   session: Session; exercises: Exercise[]; microcycle?: Microcycle; attendance: Attendance[]; registrations: Registration[];
-  onEdit: () => void; onDuplicate: () => void; onPrint: () => void; onExecution: () => void;
+  onEdit: () => void; onDuplicate: () => void; onPrint: () => void; onExecution: () => void; onShare: () => void; sharing: boolean;
   onRefreshAttendance: (sessionId: string) => Promise<void>;
   onAttendance: (sessionId: string, registrationId: string, status: string) => void;
   busyRegistration: string; canManage: boolean;
@@ -754,7 +887,7 @@ function SessionCard({ client, session, exercises, microcycle, attendance, regis
   const plannedExerciseMinutes = exercises.reduce((sum, item) => sum + (Number(item.duration_minutes) || 0), 0);
   const actualExerciseMinutes = exercises.reduce((sum, item) => sum + (Number(item.actual_duration_minutes) || 0), 0);
   return <article className="training-session-card">
-    <div className="training-session-card-top"><div className="training-session-date"><strong>{new Date(session.starts_at).toLocaleDateString("pt-PT", { day: "2-digit" })}</strong><small>{new Date(session.starts_at).toLocaleDateString("pt-PT", { month: "short" })}</small></div><div className="training-session-main"><div className="training-session-kicker">{session.session_number ? `Sessão n.º ${session.session_number} · ` : ""}{displayTime(session.starts_at)} · {session.duration_total_minutes ?? "—"} min</div><h3>{session.title}</h3><p>{session.primary_coach || "Treinador por indicar"}{session.assistant_coach ? ` · Adjunto ${session.assistant_coach}` : ""}{session.venue ? ` · ${session.venue}` : ""}</p><div className="training-tags">{microcycle && <span>{microcycle.title}</span>}{session.team_variant && <span>Equipa {session.team_variant}</span>}<span>{exercises.length} {exercises.length === 1 ? "exercício" : "exercícios"}</span><span>{present}/{registrations.length} presentes</span>{session.execution_recorded_at && <span>Execução registada · {actualExerciseMinutes}/{plannedExerciseMinutes} min</span>}</div></div><div className="training-session-actions"><button className="button button-secondary button-small" onClick={() => { if (!expanded) void onRefreshAttendance(session.id); setExpanded(!expanded); }}>{expanded ? "Fechar assiduidade" : "Registar presenças"}</button>{canManage && <button className="button button-secondary button-small" onClick={() => setRsvpOpen(true)}>Partilhar presenças</button>}{canManage && <button className="button button-secondary button-small" onClick={onExecution}>Registar execução</button>}{canManage && <button className="button button-secondary button-small" onClick={onEdit}>Editar</button>}<button className="button button-secondary button-small" onClick={onDuplicate}>Duplicar</button><button className="button button-secondary button-small" onClick={onPrint}>PDF</button></div></div>
+    <div className="training-session-card-top"><div className="training-session-date"><strong>{new Date(session.starts_at).toLocaleDateString("pt-PT", { day: "2-digit" })}</strong><small>{new Date(session.starts_at).toLocaleDateString("pt-PT", { month: "short" })}</small></div><div className="training-session-main"><div className="training-session-kicker">{session.session_number ? `Sessão n.º ${session.session_number} · ` : ""}{displayTime(session.starts_at)} · {session.duration_total_minutes ?? "—"} min</div><h3>{session.title}</h3><p>{session.primary_coach || "Treinador por indicar"}{session.assistant_coach ? ` · Adjunto ${session.assistant_coach}` : ""}{session.venue ? ` · ${session.venue}` : ""}</p><div className="training-tags">{microcycle && <span>{microcycle.title}</span>}{session.team_variant && <span>Equipa {session.team_variant}</span>}<span>{exercises.length} {exercises.length === 1 ? "exercício" : "exercícios"}</span><span>{present}/{registrations.length} presentes</span>{session.execution_recorded_at && <span>Execução registada · {actualExerciseMinutes}/{plannedExerciseMinutes} min</span>}</div></div><div className="training-session-actions"><button className="button button-secondary button-small" onClick={() => { if (!expanded) void onRefreshAttendance(session.id); setExpanded(!expanded); }}>{expanded ? "Fechar assiduidade" : "Registar presenças"}</button>{canManage && <button className="button button-secondary button-small" onClick={() => setRsvpOpen(true)}>Partilhar presenças</button>}{canManage && <button className="button button-secondary button-small" onClick={onExecution}>Registar execução</button>}{canManage && <button className="button button-secondary button-small" onClick={onEdit}>Editar</button>}{canManage && <button className="button button-secondary button-small" disabled={sharing || !exercises.length} onClick={onShare}>{sharing ? "A partilhar…" : "Partilhar modelo"}</button>}<button className="button button-secondary button-small" onClick={onDuplicate}>Duplicar</button><button className="button button-secondary button-small" onClick={onPrint}>PDF</button></div></div>
     <div className="training-objective-strip"><span><small>Técnico-tático</small><strong>{session.technical_tactical_objective || "Por definir"}</strong></span><span><small>Físico</small><strong>{session.physical_objective || "Por definir"}</strong></span><span><small>Psicossocial</small><strong>{session.psychosocial_objective || "Por definir"}</strong></span></div>
     {rsvpOpen && <TrainingRsvpManager client={client} sessionId={session.id} onClose={() => { setRsvpOpen(false); void onRefreshAttendance(session.id); }} />}
     {expanded && <ActionDialog label="Registar presenças" onClose={() => setExpanded(false)}><div className="training-attendance-panel"><div className="training-attendance-heading"><div><strong>Assiduidade</strong><small>{marked} de {registrations.length} estados marcados · {present} presenças</small></div><span>{registrations.length ? Math.round((present / registrations.length) * 100) : 0}%</span></div>{registrations.length ? <div className="training-attendance-grid">{registrations.map((player) => <label key={player.id}><span>{player.shirt_number ? `#${player.shirt_number} · ` : ""}{player.athlete?.full_name ?? "Atleta"}{communicated[player.id] && <small className="training-rsvp-note">{communicated[player.id].status === "present" ? "Presença confirmada por mensagem" : communicated[player.id].note || "Resposta por mensagem"}</small>}</span><select value={attendanceMap[player.id] ?? "pending"} disabled={busyRegistration === player.id} onChange={(event) => onAttendance(session.id, player.id, event.target.value)}><option value="pending">Por marcar</option>{attendanceStates.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}</div> : <p className="training-empty-inline">Adiciona atletas ao plantel para registar a assiduidade.</p>}</div></ActionDialog>}

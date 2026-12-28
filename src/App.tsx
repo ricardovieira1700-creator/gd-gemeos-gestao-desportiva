@@ -1,5 +1,5 @@
 import BirthdayNotifications from "./BirthdayNotifications";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { calculatePlayedSeconds, formatPlayedMinutes } from "./domain/minutes.js";
@@ -712,6 +712,7 @@ function ClubApp({
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [trainings, setTrainings] = useState<TrainingSession[]>([]);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
+  const loadedTeam = useRef("");
   const [loadingData, setLoadingData] = useState(true);
   const [reloadCounter, setReloadCounter] = useState(0);
   const [notice, setNotice] = useState(offlineContext ? "Sem ligação. A mostrar dados guardados neste dispositivo." : "");
@@ -720,6 +721,10 @@ function ClubApp({
     let active = true;
     async function loadData() {
       setLoadingData(true);
+      if (loadedTeam.current !== teamSeason.id) {
+        loadedTeam.current = teamSeason.id;
+        setRegistrations([]); setTrainings([]); setMatches([]);
+      }
       const allowed = profile.role === "admin" ? allStaffAreas : profile.areas ?? [];
       const empty = Promise.resolve({ data: [], error: null });
       const [rosterResult, trainingResult, matchResult] = await Promise.all([
@@ -758,7 +763,7 @@ function ClubApp({
           return;
         }
       }
-      if (errors.length > 0) setNotice("Alguns dados não foram carregados. Confirma as políticas RLS da base de dados.");
+      if (errors.length > 0) setNotice("Alguns dados não foram atualizados. Tenta atualizar novamente.");
       else setNotice("");
       const rosterRows = (rosterResult.data ?? []) as unknown as RegistrationJoin[];
       const nextRegistrations = rosterRows.map((item) => ({
@@ -769,9 +774,9 @@ function ClubApp({
       }));
       const nextTrainings = (trainingResult.data ?? []) as TrainingSession[];
       const nextMatches = (matchResult.data ?? []) as MatchRecord[];
-      setRegistrations(nextRegistrations);
-      setTrainings(nextTrainings);
-      setMatches(nextMatches);
+      if (!rosterResult.error) setRegistrations(nextRegistrations);
+      if (!trainingResult.error) setTrainings(nextTrainings);
+      if (!matchResult.error) setMatches(nextMatches);
       if (errors.length === 0 && allowed.length === allStaffAreas.length) {
         writeLocalCache("gd-team-data-" + teamSeason.id, {
           registrations: nextRegistrations.map(toOfflineRegistration),
@@ -2284,13 +2289,17 @@ function MatchDetail({
         }, { onConflict: "match_id,local_event_id", ignoreDuplicates: true });
         if (error) throw error;
       }, match.id, session.user.id);
-      if (synced > 0) {
-        setNotice(synced + (synced === 1 ? " evento sincronizado." : " eventos sincronizados."));
-        const { data } = await client.from("match_events").select("id, sequence_number, elapsed_seconds, event_type, athlete_registration_id, related_registration_id, note").eq("match_id", match.id).order("elapsed_seconds").order("sequence_number");
+      if (synced > 0 || queued.length > 0) {
+        const { data, error: refreshError } = await client.from("match_events").select("id, sequence_number, elapsed_seconds, event_type, athlete_registration_id, related_registration_id, note").eq("match_id", match.id).order("elapsed_seconds").order("sequence_number");
+        if (refreshError) {
+          setNotice("Os eventos foram sincronizados, mas não foi possível atualizar a ficha. Volta a abrir o jogo quando houver ligação.");
+          return;
+        }
         const nextEvents = (data ?? []) as MatchEventRecord[];
         setEvents(nextEvents);
         cacheMatchData(match.id, nextEvents, squad);
         setQueued(await readQueuedMatchEvents(match.id, session.user.id));
+        if (synced > 0) setNotice(synced + (synced === 1 ? " evento sincronizado." : " eventos sincronizados."));
         onUpdated();
       }
     } catch {
@@ -2384,7 +2393,12 @@ function MatchDetail({
         related_registration_id: changes.relatedRegistrationId,
       }).eq("id", event.id);
       if (error) { setNotice("Não foi possível corrigir o evento. Confirma a ligação e as permissões."); return; }
-      const { data } = await client.from("match_events").select("id, sequence_number, elapsed_seconds, event_type, athlete_registration_id, related_registration_id, note").eq("match_id", match.id).order("elapsed_seconds").order("sequence_number");
+      const { data, error: refreshError } = await client.from("match_events").select("id, sequence_number, elapsed_seconds, event_type, athlete_registration_id, related_registration_id, note").eq("match_id", match.id).order("elapsed_seconds").order("sequence_number");
+      if (refreshError) {
+        setEditingEventId("");
+        setNotice("Evento corrigido, mas não foi possível atualizar a ficha. Volta a abrir o jogo.");
+        return;
+      }
       const nextEvents = (data ?? []) as MatchEventRecord[];
       setEvents(nextEvents);
       cacheMatchData(match.id, nextEvents, squad);
@@ -2439,7 +2453,8 @@ function MatchDetail({
       setNotice("Não foi possível atualizar a convocatória.");
       return;
     }
-    const { data } = await client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id);
+    const { data, error: refreshError } = await client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id);
+    if (refreshError) { setNotice("Convocatória guardada, mas não foi possível atualizar a ficha. Volta a abrir o jogo."); return; }
     const nextSquad = (data ?? []) as SquadRecord[];
     setSquad(nextSquad);
     cacheMatchData(match.id, events, nextSquad);
@@ -2480,7 +2495,8 @@ function MatchDetail({
       setNotice("Não foi possível atualizar o capitão.");
       return;
     }
-    const { data } = await client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id);
+    const { data, error: refreshError } = await client.from("match_squad").select("registration_id, squad_role, is_captain").eq("match_id", match.id);
+    if (refreshError) { setNotice("Capitão atualizado, mas não foi possível atualizar a ficha. Volta a abrir o jogo."); return; }
     const nextSquad = (data ?? []) as SquadRecord[];
     setSquad(nextSquad);
     cacheMatchData(match.id, events, nextSquad);

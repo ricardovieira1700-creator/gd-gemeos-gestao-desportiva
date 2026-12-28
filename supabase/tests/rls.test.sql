@@ -50,6 +50,11 @@ begin
   values ('77777777-7777-4777-8777-777777777777', senior_team_season_uuid)
   on conflict (profile_id, team_season_id) do nothing;
 
+  -- New staff accounts require explicit area permissions.
+  insert into public.staff_area_permissions (profile_id, areas)
+  values ('77777777-7777-4777-8777-777777777777', array['training']::text[])
+  on conflict (profile_id) do update set areas = excluded.areas;
+
   insert into public.sensitive_access_assignments (club_id, profile_id, team_season_id, domain, created_by)
   values
     (club_uuid, '99999999-9999-4999-8999-999999999999', senior_team_season_uuid, 'health', '88888888-8888-4888-8888-888888888888'),

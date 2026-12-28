@@ -14,6 +14,14 @@ export function seal(bytes, passphrase) {
     return Buffer.concat([magic, salt, iv, cipher.getAuthTag(), encrypted]);
   } finally { key.fill(0); }
 }
+export function distinctProjectOrigins(source, target) {
+  try {
+    if (!source || !target) return false;
+    const a = new URL(source), b = new URL(target);
+    return ["https:", "http:"].includes(a.protocol) && ["https:", "http:"].includes(b.protocol)
+      && !a.username && !a.password && !b.username && !b.password && a.origin !== b.origin;
+  } catch { return false; }
+}
 export function unseal(bytes, passphrase) {
   if (bytes.length < 52 || !bytes.subarray(0, 8).equals(magic)) throw new Error("Formato de cópia inválido.");
   const key = scryptSync(passphrase, bytes.subarray(8, 24), 32);
@@ -46,7 +54,7 @@ async function main() {
   }
   if (action === "restore") {
     const url = process.env.GD_RESTORE_SUPABASE_URL, key = process.env.GD_RESTORE_SERVICE_ROLE_KEY;
-    if (!url || !key || process.env.GD_RESTORE_CONFIRM !== url || url === process.env.SUPABASE_URL)
+    if (!url || !key || process.env.GD_RESTORE_CONFIRM !== url || !distinctProjectOrigins(process.env.SUPABASE_URL, url))
       throw new Error("Indica um projeto de recuperação separado e confirma o respetivo URL.");
     const manifest = JSON.parse(unseal(await fs.readFile(path.join(root, "manifest.enc")), pass).toString("utf8"));
     if (manifest.version !== 1 || !Array.isArray(manifest.files) || !Array.isArray(manifest.buckets)) throw new Error("Manifesto inválido.");

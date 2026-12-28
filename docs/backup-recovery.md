@@ -1,82 +1,40 @@
 # Cópias e recuperação do clube
 
-## Cobertura
+## Estado e cobertura
 
-O Supabase inclui cópias automáticas diárias nos planos pagos indicados na
-[documentação](https://supabase.com/docs/guides/platform/backups). Confirma o plano,
-a retenção e a data da última cópia em Database → Backups. A cópia da base de dados
-não inclui os ficheiros do Storage. Mantém também cópias de Storage, configurações,
-funções Edge e segredos num gestor seguro. A chave pública do site não permite
-uma cópia completa.
+A rotina `scripts/club-backup.mjs` cria uma cópia cifrada da base PostgreSQL e dos ficheiros do Storage. Verifica a identidade do projeto nos dois serviços, autentica a cifra, verifica os ficheiros e lê o arquivo PostgreSQL com `pg_restore` sem o restaurar. A direção pode consultar a última execução registada na verificação de produção. Uma cópia verificada demonstra integridade do arquivo, ainda falta ensaiar a recuperação numa instância separada.
 
-## Base de dados
+O agendamento depende de um computador ou servidor administrado pelo clube que esteja ligado e tenha acesso à Internet. Publicar a aplicação na Vercel não ativa o agendamento. As cópias nativas do Supabase dependem do plano e não incluem os ficheiros do Storage. Guarda também configurações da plataforma, funções Edge, segredos e instruções de recuperação num gestor seguro.
 
-Usa a ligação direta ou o pooler de sessão fornecido pelo painel e a CLI oficial.
-Guarda a ligação como variável de ambiente num terminal privado, sem a colocar
-no código ou no histórico. Numa pasta privada fora do projeto, segue o
-[procedimento oficial](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore).
-Os comandos de exportação documentados são
+## Preparação
 
-    supabase db dump --remote="$OLD_DB_URL" -f roles.sql --role-only
-    supabase db dump --remote="$OLD_DB_URL" -f schema.sql
-    supabase db dump --remote="$OLD_DB_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+1. Instala Node.js, as dependências do projeto e os clientes PostgreSQL `psql`, `pg_dump` e `pg_restore` compatíveis com o servidor.
+2. Aplica a migração `20261228180000_backup_status.sql` no projeto Supabase. Se já tiver sido aplicada, confirma a existência de `backup_project_identity` e `record_club_backup`.
+3. Cria uma pasta privada fora do repositório, propriedade do utilizador que executa a tarefa, com permissões 700. Disponibiliza espaço suficiente e uma cópia adicional cifrada noutro local seguro.
+4. Num ambiente seguro configura `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GD_BACKUP_CLUB_ID` e `GD_BACKUP_PASSPHRASE` (mínimo 16 caracteres). Usa a ligação PostgreSQL direta ou o pooler de sessão. Confirma TLS conforme a configuração do servidor. Nunca guardes segredos no repositório, no navegador ou em logs.
+5. Define `GD_BACKUP_RETENTION_DAYS` entre 2 e 365 (predefinição 30). A retenção só remove pastas antigas com nomes reconhecidos e cópias verificadas. O bloqueio impede execuções simultâneas na mesma pasta. Se uma execução for interrompida à força, confirma que nenhum processo está ativo antes de remover manualmente `.gd-backup-lock`.
 
-Encripta os ficheiros e guarda-os fora do equipamento principal. Confirma a
-cobertura dos esquemas de autenticação, histórico de migrações e alterações
-personalizadas de auth e storage segundo a documentação da versão instalada.
+## Execução e agendamento
 
-## Ficheiros privados
+Com o ambiente configurado, executa
 
-O script `scripts/club-storage-backup.mjs` guarda cada ficheiro e o manifesto
-encriptados com AES-256-GCM. Configura `SUPABASE_URL`,
-`SUPABASE_SERVICE_ROLE_KEY` e `GD_BACKUP_PASSPHRASE` num ambiente seguro.
-A frase deve ter pelo menos 16 caracteres e ficar num gestor de segredos.
-Nunca uses a chave de serviço no navegador ou no repositório.
+    node scripts/club-backup.mjs backup /pasta-privada
+    node scripts/club-backup.mjs verify /pasta-privada/gd-backup-AAAA...
 
-    node scripts/club-storage-backup.mjs backup /pasta-privada/copia-nova
-    node scripts/club-storage-backup.mjs verify /pasta-privada/copia-nova
+A primeira ação cria uma pasta nova. A segunda verifica o conteúdo sem contactar a produção. Os estados são registados no Supabase quando a ligação e a migração estão disponíveis. Falhas anteriores à ligação podem aparecer apenas no código de saída e nos registos do agendador. Monitoriza ambos e a idade da última cópia verificada.
 
-Para ensaiar a recuperação, configura `GD_RESTORE_SUPABASE_URL` e
-`GD_RESTORE_SERVICE_ROLE_KEY` de um projeto vazio e separado, e
-`GD_RESTORE_CONFIRM` com o URL desse projeto. Mantém `SUPABASE_URL` com
-o endereço de origem para impedir uma reposição acidental no mesmo projeto.
-O comando cria espaços privados e recusa espaços já existentes.
+No macOS, `scripts/run-club-backup-macos.sh` lê as variáveis do porta-chaves de início de sessão através de entradas `GD-Gemeos-Backup-NOME_DA_VARIAVEL`. O exemplo `scripts/club-backup-launchd.plist.example` executa diariamente às 03:00. Substitui todos os caminhos, incluindo o PATH para PostgreSQL, e usa uma pasta privada para os logs. Instala e carrega o ficheiro apenas após validares a configuração. O Mac precisa de estar ligado e o porta-chaves acessível. Noutro sistema usa o agendador equivalente e um gestor de segredos.
 
-    node scripts/club-storage-backup.mjs restore /pasta-privada/copia-nova
+## Recuperação de ensaio
 
-## Ensaio
+Cria um projeto Supabase separado e vazio. Segue o [guia oficial de recuperação](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) para restaurar a base de dados e as configurações necessárias. Para exportar o arquivo PostgreSQL verificado para um ficheiro novo numa pasta privada fora do projeto
 
-Restaura a base de dados segundo o guia oficial num projeto separado, recupera
-os ficheiros e verifica contagens, autenticação, permissões e abertura de
-documentos. Configura os segredos e funções no ambiente de teste. Regista data,
-responsável e resultado. Não executes comandos de restauro na produção durante
-um ensaio. Define uma rotina de cópia diária e ensaio periódico com a direção.
-O script não copia a base de dados nem as configurações.
+    node scripts/club-backup.mjs export-db /pasta-privada/gd-backup-AAAA... /outra-pasta-privada/database.dump
 
-## Cópia local parcial no macOS
+O ficheiro exportado está em texto binário sem cifra. Protege-o e elimina-o de forma adequada após o ensaio. A restauração da base exige a CLI ou ferramentas PostgreSQL e uma ligação exclusiva ao projeto de teste. Confirma o destino antes de executar qualquer operação de restauro.
 
-Em 28/12/2026 foi criada e verificada uma cópia local cifrada de 60 tabelas
-e 468 registos. O ficheiro verificado está na pasta privada
-`~/Documents/Codex/GD-Gemeos-Backups/`. A chave AES fica no porta-chaves
-de início de sessão do Mac. O ficheiro `recipient-private.enc` contém a
-chave OpenPGP cifrada com essa chave local.
+Para restaurar o Storage configura `GD_RESTORE_SUPABASE_URL`, `GD_RESTORE_SERVICE_ROLE_KEY` e `GD_RESTORE_CONFIRM` com o URL do projeto separado. Mantém `SUPABASE_URL` com o URL de origem. O comando recusa origens iguais e espaços já existentes, cria espaços privados e não substitui objetos.
 
-A cópia omite contas e identidades do Supabase Auth, códigos de acesso,
-tokens de presença, credenciais Canva, recibos de webhook e tentativas de
-login. Não inclui o esquema, as definições da plataforma ou ficheiros do
-Storage. A verificação confirma integridade e contagens das tabelas incluídas.
-A recuperação integral exige uma exportação oficial da base de dados e dos
-ficheiros e um ensaio num projeto separado.
+    node scripts/club-storage-backup.mjs restore /pasta-privada/gd-backup-AAAA.../storage
 
-Para verificar a cópia, no Mac com acesso ao mesmo porta-chaves
-
-    node scripts/local-club-snapshot.mjs verify /pasta-privada/copia.gdsnap
-
-A criação e leitura dos lotes OpenPGP requer a biblioteca `openpgp` instalada
-numa pasta privada. Define `GD_OPENPGP_ROOT` como o caminho absoluto para o
-`package.json` dessa pasta. A verificação da cópia existente usa apenas
-as bibliotecas incluídas no Node.js e o porta-chaves.
-
-Esta cópia foi feita uma vez. Não existe agendamento automático configurado.
-Guarda uma segunda cópia segura fora do Mac e garante a recuperação da chave
-do porta-chaves antes de depender deste método.
+Verifica contas de teste, permissões, contagens e abertura de ficheiros. Regista a data, o responsável e o resultado. Não uses produção para ensaios. A pasta de destino pode ficar parcialmente preenchida se a operação falhar, pelo que deve ser inspecionada antes de repetir.

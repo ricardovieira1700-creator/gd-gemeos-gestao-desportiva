@@ -8,8 +8,9 @@ export type CatalogRow = {
   dinamica: string; progressao: string; svg: string;
 };
 
-export default function TrainingCatalogPicker({ scope, initialAge, onSelect }: {
-  scope: string; initialAge?: string; onSelect: (row: CatalogRow) => Promise<void>;
+export default function TrainingCatalogPicker({ scope, initialAge, onSelect, onSelectMany, maxSelected = 30 }: {
+  scope: string; initialAge?: string; onSelect?: (row: CatalogRow) => Promise<void>;
+  onSelectMany?: (rows: CatalogRow[]) => Promise<void>; maxSelected?: number;
 }) {
   const [age,setAge] = useState(catalogAges.includes(initialAge ?? "") ? initialAge! : "Sub-13");
   const [rows,setRows] = useState<CatalogRow[]>([]);
@@ -22,6 +23,7 @@ export default function TrainingCatalogPicker({ scope, initialAge, onSelect }: {
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState("");
   const [expanded,setExpanded] = useState("");
+  const [selected,setSelected] = useState<CatalogRow[]>([]);
   useEffect(() => {
     try { setFavorites(JSON.parse(localStorage.getItem("gd-training-favorites:" + scope) ?? "[]")); }
     catch { setFavorites([]); }
@@ -45,8 +47,20 @@ export default function TrainingCatalogPicker({ scope, initialAge, onSelect }: {
   }
   async function select(row: CatalogRow) {
     setBusy(row.codigo); setError("");
-    try { await onSelect(row); }
+    try { await onSelect?.(row); }
     catch { setError("Não foi possível preparar o diagrama. Tenta novamente."); }
+    finally { setBusy(""); }
+  }
+  function toggleSelected(row: CatalogRow) {
+    setSelected(current => current.some(item => item.codigo === row.codigo)
+      ? current.filter(item => item.codigo !== row.codigo)
+      : current.length < maxSelected ? [...current, row] : current);
+  }
+  async function addSelected() {
+    if (!onSelectMany || !selected.length) return;
+    setBusy("selected"); setError("");
+    try { await onSelectMany(selected); setSelected([]); }
+    catch { setError("Não foi possível preparar os exercícios. Tenta novamente."); }
     finally { setBusy(""); }
   }
   const pages = Math.ceil(filtered.length / 8);
@@ -68,9 +82,14 @@ export default function TrainingCatalogPicker({ scope, initialAge, onSelect }: {
       <small>{row.codigo} · {row.tema} · {row.duracao} · {row.jogadores}</small>
       <p>{row.objetivo}</p>
       <div className="catalog-card-actions"><button type="button" className="button button-secondary button-small" onClick={() => setExpanded(expanded===row.codigo ? "" : row.codigo)}>{expanded===row.codigo ? "Ocultar diagrama" : "Ver diagrama"}</button>
-        <button type="button" className="button button-primary button-small" disabled={!!busy} onClick={() => void select(row)}>{busy===row.codigo ? "A preparar…" : "Usar exercício"}</button></div>
+        {onSelectMany ? <label className="catalog-select-check"><input type="checkbox" checked={selected.some(item => item.codigo === row.codigo)}
+          disabled={!!busy || (selected.length >= maxSelected && !selected.some(item => item.codigo === row.codigo))}
+          onChange={() => toggleSelected(row)} /> Selecionar</label>
+        : <button type="button" className="button button-primary button-small" disabled={!!busy} onClick={() => void select(row)}>{busy===row.codigo ? "A preparar…" : "Usar exercício"}</button>}</div>
       {expanded===row.codigo && <img alt={`Diagrama de ${row.titulo}`} src={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(row.svg)} />}
     </article>)}</div>
+    {onSelectMany && <div className="catalog-card-actions"><button type="button" className="button button-primary"
+      disabled={!selected.length || !!busy} onClick={() => void addSelected()}>{busy === "selected" ? "A preparar…" : `Adicionar à sessão (${selected.length}/${maxSelected})`}</button></div>}
     {pages>1 && <div className="catalog-card-actions"><button type="button" className="button button-secondary button-small" disabled={!page} onClick={() => setPage(p=>p-1)}>Anterior</button>
       <span>{page+1} / {pages} · {filtered.length} exercícios</span>
       <button type="button" className="button button-secondary button-small" disabled={page+1>=pages} onClick={() => setPage(p=>p+1)}>Seguinte</button></div>}

@@ -11,3 +11,5 @@
 .catalog-results article p { margin: 0; color: #ccc; }
 .catalog-results article img { width: 100%; height: auto; border-radius: 5px; }
 @media (max-width: 600px) { .catalog-filters { grid-template-columns: 1fr; } }
+.catalog-select-check { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.catalog-select-check input { width: auto; }
