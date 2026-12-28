@@ -115,14 +115,15 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
         });
         setMessage(result?.warning ?? "Conta atualizada. Se o email mudou, a confirmação foi enviada para o novo endereço.");
       } else {
-        await invoke("invite", {
+        const result = await invoke("invite", {
           club_id: clubId,
           full_name: draft.full_name.trim(),
           email: draft.email.trim().toLowerCase(),
           role: draft.role,
           team_season_ids: draft.team_season_ids,
         });
-        setMessage("Convite enviado por email. A pessoa define a palavra-passe ao aceitar.");
+        if (result?.link) setAccessLink(String(result.link));
+        setMessage(result?.link ? "Conta criada. Partilha a ligação de ativação com a pessoa." : "Conta criada. Gera uma ligação de acesso na lista de utilizadores.");
       }
       setDraft(null);
       setReloadCounter((value) => value + 1);
@@ -144,13 +145,15 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
   }
 
   async function sendPasswordReset(user: ManagedUser) {
-    if (!window.confirm(`Enviar um email para ${user.email} redefinir a palavra-passe?`)) return;
+    if (!window.confirm(`Gerar uma ligação para ${user.full_name} redefinir a palavra-passe?`)) return;
     setBusy(true); setMessage(""); setError("");
     try {
-      await invoke("send_password_reset", { club_id: clubId, target_user_id: user.id });
-      setMessage(`Email de recuperação enviado para ${user.email}.`);
+      const result = await invoke("send_password_reset", { club_id: clubId, target_user_id: user.id });
+      if (!result?.link) throw new Error("Não foi possível gerar a ligação de recuperação.");
+      setAccessLink(String(result.link));
+      setMessage("Ligação de recuperação criada. Partilha-a com a pessoa.");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Não foi possível enviar o email de recuperação.");
+      setError(reason instanceof Error ? reason.message : "Não foi possível gerar a ligação de recuperação.");
     } finally { setBusy(false); }
   }
 
@@ -187,7 +190,7 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
       {draft && (
         <ActionDialog label={draft.id ? "Editar utilizador" : "Convidar utilizador"} onClose={() => { if (!busy) setDraft(null); }}>
         <form className="panel form-panel staff-user-form" onSubmit={(event) => void saveUser(event)}>
-          <div className="panel-heading"><div><p className="eyebrow">{draft.id ? "Editar conta" : "Novo acesso"}</p><h2>{draft.id ? "Dados e permissões" : "Enviar convite"}</h2></div><button type="button" className="text-button" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button></div>
+          <div className="panel-heading"><div><p className="eyebrow">{draft.id ? "Editar conta" : "Novo acesso"}</p><h2>{draft.id ? "Dados e permissões" : "Criar conta"}</h2></div><button type="button" className="text-button" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button></div>
           <div className="form-grid">
             <label className="field-wide">Nome completo<input value={draft.full_name} onChange={(event) => setDraft({ ...draft, full_name: event.target.value })} maxLength={120} required /></label>
             <label className="field-wide">Email de acesso<input type="email" autoComplete="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} maxLength={254} required /></label>
@@ -203,8 +206,9 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
               ))}
             </fieldset>}
           </div>
+          {!draft.id && <p className="privacy-hint">Após criar a conta, copia a ligação e partilha-a apenas com o destinatário.</p>}
           <p className="privacy-hint">Depois de guardar, usa o separador Acessos por área para configurar as áreas de treinadores e coordenadores.</p>
-          <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : draft.id ? "Guardar alterações" : "Enviar convite"}</button>
+          <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : draft.id ? "Guardar alterações" : "Criar conta e gerar ligação"}</button>
         </form>
         </ActionDialog>
       )}
