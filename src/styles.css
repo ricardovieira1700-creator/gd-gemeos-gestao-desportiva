@@ -905,6 +905,7 @@ html { scroll-behavior: smooth; }
 }
 
 @media print {
+  body:has(> .training-print-root) > :not(.training-print-root) { display: none !important; }
   @page { size: A4; margin: 13mm; }
   html, body { width: 210mm; min-height: 297mm; color: #111 !important; background: #fff !important; }
   body * { visibility: hidden !important; }
@@ -1800,6 +1801,29 @@ select option { color: #eee; background: #1b1b1b; }
   body.printing-squad .squad-preview-overlay { position: static; overflow: visible; padding: 0; background: white; }
   body.printing-squad .squad-preview-paper { max-width: none; margin: 0; padding: 0; }
   body.printing-squad .squad-preview-paper tr { break-inside: avoid; }
+}
+.squad-paper-header { display: flex; align-items: center; gap: 18px; border-bottom: 2px solid #222b35; padding-bottom: 16px; }
+.squad-paper-header img { width: 76px; height: 76px; object-fit: contain; }
+.squad-paper-header p { margin: 0 0 5px; font-size: 10pt; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.squad-paper-header h1 { margin: 0 0 3px; }
+.squad-paper-header span, .squad-paper-details p { color: #38424c; }
+.squad-preview-paper h2 { margin: 20px 0 9px; color: #222b35; font: bold 13pt Arial, sans-serif; }
+.squad-paper-details p { margin: 4px 0; font-size: 11pt; }
+.squad-preview-paper table { margin-top: 8px; border-collapse: collapse; }
+.squad-preview-paper th { background: #e7ebef; color: #222b35; font-size: 10pt; }
+.squad-preview-paper td, .squad-preview-paper th { border: 0; border-bottom: 1px solid #d2d7dc; padding: 9px; }
+.squad-preview-paper tbody tr:nth-child(even) { background: #f3f5f7; }
+@media print {
+  body.printing-squad .squad-preview-paper { color: #111 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body.printing-squad .squad-preview-paper thead { display: table-header-group; }
+  .training-print-sheet { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .training-print-header { border-bottom: 2pt solid #222b35; }
+  .training-print-header h1 { font-family: Arial, sans-serif; font-weight: 700; }
+  .training-print-session-title { border-bottom: .6pt solid #bcc4cc; margin-bottom: 3mm; }
+  .training-print-grid { background: #f2f4f6; }
+  .training-print-objectives, .training-print-phase, .training-print-attendance, .training-print-notes { border: 0; border-top: 1pt solid #697582; padding: 3mm 0 0; break-inside: auto; }
+  .training-print-objectives h3, .training-print-phase h3, .training-print-attendance h3, .training-print-notes h3 { color: #222b35; font-size: 12pt; break-after: avoid; }
+  .training-print-exercise { break-inside: avoid; }
 }
 
 /* Mobile navigation and dense management screens */
