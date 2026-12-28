@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import "./whatsapp-local.css";
 
-type Member = { id: string; full_name: string; member_type: string; active: boolean; whatsapp_opt_in_at: string | null; whatsapp_opt_out_at: string | null; whatsapp_opt_in_source: string | null; whatsapp_opt_in_purpose: string | null };
+type Member = { id: string; full_name: string; member_type: string; active: boolean };
 type Recipient = { member_id: string | null; name: string; phone: string; message: string };
 type Job = { id: string; member_id: string | null; is_test: boolean; status: string; reason: string | null; created_at: string };
 type Status = { desired: boolean; state: string; qr: string | null; daily_limit: number; stopped: boolean; jobs: Job[]; consents: Record<string,boolean> };
@@ -9,6 +10,7 @@ const states: Record<string,string> = { offline:"Serviço desligado", disconnect
 const labels: Record<string,string> = { pending:"Em fila", sending:"A enviar", sent:"Enviado", failed:"Falhou", no_whatsapp:"Sem WhatsApp", cancelled:"Cancelado", unknown:"Envio incerto" };
 
 export default function WhatsAppLocalView({client,clubId,members}:{client:SupabaseClient<any>;clubId:string;members:Member[]}) {
+  const [tab,setTab]=useState<"connection"|"compose"|"consent"|"history">("connection");
   const [status,setStatus]=useState<Status|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [body,setBody]=useState(""),[audience,setAudience]=useState("all"),[selected,setSelected]=useState<string[]>([]);
   const [phone,setPhone]=useState(""),[limit,setLimit]=useState("50"),[busy,setBusy]=useState(false);
@@ -28,7 +30,7 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
     const timer=setInterval(()=>void refresh().catch(()=>{}),5000);
     return()=>{live=false;clearInterval(timer);};
   },[client,clubId]);
-  useEffect(()=>{setStatus(null);setPreview(null);setSelected([]);setConsentMember("");setError("");setNotice("");},[clubId]);
+  useEffect(()=>{setStatus(null);setTab("connection");setPreview(null);setSelected([]);setConsentMember("");setError("");setNotice("");},[clubId]);
   async function action(name:string,params:Record<string,unknown>) {
     setBusy(true);setError("");setNotice("");
     try {
@@ -61,51 +63,98 @@ export default function WhatsAppLocalView({client,clubId,members}:{client:Supaba
     const result=await action("wa_local_confirm",{p_preview:preview.id});
     if(result!==null){setNotice(result+" envio(s) colocado(s) em fila.");setPreview(null);}
   }
-  return <section className="page-stack">
-    <div className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">Alternativa ao WhatsApp Business</p><h2>WhatsApp Web</h2></div></div>
-      <p className="muted">O serviço local tem de estar ligado. A biblioteca é não oficial e o número pode ser bloqueado pelo WhatsApp.</p>
-      <p role="status">Estado · {states[status?.state??"offline"]??"Desconhecido"}</p>
-      <div className="squad-print-actions">
-        <button className="button button-primary" disabled={busy||!!status?.desired} onClick={()=>void control("connect")}>Ligar por QR</button>
-        <button className="button button-secondary" disabled={busy||!status?.desired} onClick={()=>void control("disconnect")}>Desligar</button>
-        <button className="button button-secondary" disabled={busy} onClick={()=>void control("stop")}>Parar fila</button>
+  const ready=status?.state==="ready";
+  const qr=status?.qr&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(status.qr)?status.qr:null;
+  const tabs=[["connection","Ligação"],["compose","Enviar mensagem"],["consent","Consentimentos"],["history","Histórico"]] as const;
+  const authorized=associates.filter(consent).length;
+  return <section className="wa-local" aria-label="WhatsApp Web">
+    <header className="wa-local-header">
+      <div><h2>WhatsApp Web</h2><p>Comunicações com os sócios</p></div>
+      <span className={"wa-local-state "+(ready?"is-ready":status?.state==="qr"?"is-waiting":"")} role="status">
+        <span aria-hidden="true"/>{status?states[status.state]??"Desconhecido":"A consultar"}
+      </span>
+    </header>
+    <nav className="wa-local-tabs" aria-label="Áreas de WhatsApp Web">
+      {tabs.map(([key,label])=><button type="button" key={key} aria-current={tab===key?"page":undefined}
+        onClick={()=>{setTab(key);setError("");setNotice("");}}>{label}</button>)}
+    </nav>
+    {error&&<p className="wa-local-feedback" role="alert">{error}</p>}
+    {notice&&<p className="wa-local-feedback" role="status">{notice}</p>}
+    {tab==="connection"&&<div className="wa-local-content">
+      <section className="panel wa-local-panel">
+        <div className="wa-local-heading"><div><h3>Ligação do clube</h3><p>Associa o número utilizado pelo clube.</p></div></div>
+        {qr?<div className="wa-local-qr">
+          <img width={250} height={250} src={qr} alt="Código QR para ligar o WhatsApp do clube"/>
+          <div><h4>Ler código QR</h4><p>No telemóvel do clube, abre o WhatsApp e entra em <strong>Dispositivos associados → Associar dispositivo</strong>.</p>
+            <p>O código é atualizado automaticamente.</p></div>
+        </div>:<div className="wa-local-connection">
+          <div><strong>{ready?"Número associado":status?.state==="connecting"?"A preparar ligação":"Estado da ligação"}</strong>
+            <p>{ready?"O serviço está pronto para processar a fila.":status?.state==="offline"?"O serviço local está indisponível. Verifica o Mac onde está instalado.":status?.desired?"A aguardar o código QR do serviço.":"Inicia a ligação para obter o código QR."}</p></div>
+        </div>}
+        <div className="wa-local-actions">
+          {!status?.desired&&<button type="button" className="button button-primary" disabled={busy||!status||status.state==="offline"} onClick={()=>void control("connect")}>Ligar por QR</button>}
+          {status?.desired&&<button type="button" className="button button-secondary" disabled={busy} onClick={()=>void control("disconnect")}>Desligar número</button>}
+          {ready&&<button type="button" className="button button-primary" onClick={()=>setTab("compose")}>Preparar mensagem</button>}
+        </div>
+      </section>
+      <section className="panel wa-local-panel">
+        <div className="wa-local-heading"><div><h3>Controlo da fila</h3><p>Limite atual de {status?.daily_limit??"—"} envios por dia.</p></div></div>
+        <div className="wa-local-settings">
+          <label>Limite diário<input type="number" min={1} max={1000} value={limit} onChange={e=>setLimit(e.target.value)}/></label>
+          <button type="button" className="button button-secondary" disabled={busy||!Number.isInteger(Number(limit))||Number(limit)<1||Number(limit)>1000} onClick={()=>void control("limit")}>Guardar limite</button>
+        </div>
+        <div className="wa-local-stop"><p>Parar cancela os envios ainda em espera.</p>
+          <button type="button" className="button button-secondary" disabled={busy||!!status?.stopped} onClick={()=>void control("stop")}>Parar fila</button></div>
+      </section>
+      <details className="wa-local-note"><summary>Sobre esta ligação</summary><p>O serviço local precisa de estar ligado. A biblioteca é não oficial e o WhatsApp pode bloquear o número.</p></details>
+    </div>}
+    {tab==="compose"&&<div className="wa-local-content">
+      <section className="panel wa-local-panel">
+        <div className="wa-local-heading"><div><h3>Preparar mensagem</h3><p>Escolhe os destinatários e revê o texto antes de enviar.</p></div></div>
+        {!ready&&<p className="wa-local-hint">Liga o número na área Ligação antes de confirmar envios.</p>}
+        <div className="wa-local-fields">
+          <label>Mensagem<textarea rows={5} maxLength={2000} value={body} onChange={e=>{setBody(e.target.value);setPreview(null);}}/></label>
+          <small>Usa {"{nome}"} para personalizar a mensagem.</small>
+          <label>Destinatários<select value={audience} onChange={e=>{setAudience(e.target.value);setPreview(null);}}>
+            <option value="all">Todos os sócios ativos</option><option value="arrears">Quotas em atraso</option><option value="selected">Seleção manual</option></select></label>
+          {audience==="selected"&&<div className="wa-local-member-list">{associates.map(m=><label key={m.id}><input type="checkbox" disabled={!consent(m)} checked={consent(m)&&selected.includes(m.id)} onChange={e=>{const checked=e.target.checked;setSelected(s=>checked?[...s,m.id]:s.filter(id=>id!==m.id));setPreview(null);}}/><span>{m.full_name}{!consent(m)?" · sem consentimento":""}</span></label>)}</div>}
+          <small>Sócios ativos com consentimento e número português válido são elegíveis.</small>
+        </div>
+        <div className="wa-local-actions"><button type="button" className="button button-primary" disabled={busy||!body.trim()} onClick={()=>void prepare()}>Pré-visualizar envio</button></div>
+      </section>
+      <section className="panel wa-local-panel">
+        <div className="wa-local-heading"><div><h3>Enviar teste</h3><p>Prepara uma mensagem para o teu número.</p></div></div>
+        <div className="wa-local-fields"><label>O teu número<input type="tel" value={phone} onChange={e=>{setPhone(e.target.value);setPreview(null);}} placeholder="+351…"/></label></div>
+        <div className="wa-local-actions"><button type="button" className="button button-secondary" disabled={busy||!body.trim()||!phone.trim()} onClick={()=>void prepare(true)}>Pré-visualizar teste</button></div>
+      </section>
+      {preview&&<section className="panel wa-local-panel" aria-label="Pré-visualização">
+        <div className="wa-local-heading"><div><h3>Confirmar envio</h3><p>{preview.recipients.length} destinatário(s)</p></div></div>
+        <div className="wa-local-member-list">{preview.recipients.length?preview.recipients.map((r,i)=><article className="wa-local-row" key={i}><strong>{r.name} · +{r.phone}</strong><p>{r.message}</p></article>):<p>Não existem destinatários elegíveis.</p>}</div>
+        <div className="wa-local-actions"><button type="button" className="button button-primary" disabled={busy||!ready||!preview.recipients.length} onClick={()=>void confirm()}>Confirmar e colocar em fila</button>
+          <button type="button" className="button button-secondary" onClick={()=>setPreview(null)}>Cancelar</button></div>
+      </section>}
+    </div>}
+    {tab==="consent"&&<div className="wa-local-content"><section className="panel wa-local-panel">
+      <div className="wa-local-heading"><div><h3>Consentimento dos sócios</h3><p>{authorized} de {associates.length} sócios ativos com autorização.</p></div></div>
+      <p className="wa-local-hint">Regista a autorização expressa para o número atual de cada sócio.</p>
+      <div className="wa-local-fields">
+        <label>Sócio<select value={consentMember} onChange={e=>{setConsentMember(e.target.value);setSource("");}}>
+          <option value="">Escolher sócio</option>{associates.map(m=><option key={m.id} value={m.id}>{m.full_name} · {consent(m)?"Autorizado":"Sem autorização"}</option>)}
+        </select></label>
+        <label>Origem do registo<input maxLength={250} value={source} onChange={e=>setSource(e.target.value)} placeholder="Ex. formulário assinado"/></label>
+        <label>Finalidade<input maxLength={250} value={purpose} onChange={e=>setPurpose(e.target.value)}/></label>
       </div>
-      {status?.qr&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(status.qr)&&<img width={250} height={250} src={status.qr} alt="Código QR para ligar o WhatsApp do clube"/>}
-      <label>Limite diário<input type="number" min={1} max={1000} value={limit} onChange={e=>setLimit(e.target.value)}/></label>
-      <button className="button button-secondary" disabled={busy||!Number.isInteger(Number(limit))||Number(limit)<1||Number(limit)>1000} onClick={()=>void control("limit")}>Guardar limite</button>
-      <small>Limite atual · {status?.daily_limit??"—"}</small>
-    </div>
-    <div className="panel form-panel"><h2>Consentimento dos sócios</h2>
-      <p className="muted">O envio começa desativado para todos. Regista a autorização expressa e a sua origem antes de ativar.</p>
-      <label>Sócio<select value={consentMember} onChange={e=>{setConsentMember(e.target.value);setSource("");}}>
-        <option value="">Escolher sócio</option>{associates.map(m=><option key={m.id} value={m.id}>{m.full_name} · {consent(m)?"Autorizado":"Sem autorização"}</option>)}
-      </select></label>
-      <label>Origem do registo<input maxLength={250} value={source} onChange={e=>setSource(e.target.value)} placeholder="Ex. formulário assinado ou autorização verbal registada"/></label>
-      <label>Finalidade<input maxLength={250} value={purpose} onChange={e=>setPurpose(e.target.value)}/></label>
-      <div className="squad-print-actions">
-        <button className="button button-primary" disabled={busy||!consentMember||!source.trim()||!purpose.trim()} onClick={()=>void recordConsent(true)}>Registar autorização expressa</button>
-        <button className="button button-secondary" disabled={busy||!consentMember||!source.trim()||!purpose.trim()} onClick={()=>void recordConsent(false)}>Retirar autorização</button>
+      <div className="wa-local-actions">
+        <button type="button" className="button button-primary" disabled={busy||!consentMember||!source.trim()||!purpose.trim()} onClick={()=>void recordConsent(true)}>Registar autorização</button>
+        <button type="button" className="button button-secondary" disabled={busy||!consentMember||!source.trim()||!purpose.trim()||!status?.consents?.[consentMember]} onClick={()=>void recordConsent(false)}>Retirar autorização</button>
       </div>
-    </div>
-    <div className="panel form-panel"><h2>Preparar mensagem</h2>
-      <label>Mensagem · usa {"{nome}"} para personalizar<textarea maxLength={2000} value={body} onChange={e=>{setBody(e.target.value);setPreview(null);}}/></label>
-      <label>Destinatários<select value={audience} onChange={e=>{setAudience(e.target.value);setPreview(null);}}>
-        <option value="all">Todos os sócios ativos</option><option value="arrears">Quotas em atraso</option><option value="selected">Seleção manual</option></select></label>
-      {audience==="selected"&&<div className="form-grid">{associates.map(m=><label key={m.id}><input type="checkbox" disabled={!consent(m)} checked={selected.includes(m.id)} onChange={e=>{setSelected(s=>e.target.checked?[...s,m.id]:s.filter(id=>id!==m.id));setPreview(null);}}/> {m.full_name}{!consent(m)?" · sem consentimento":""}</label>)}</div>}
-      <p className="muted">Só entram sócios ativos com consentimento WhatsApp válido e número português.</p>
-      <button className="button button-primary" disabled={busy||!body.trim()} onClick={()=>void prepare()}>Pré-visualizar destinatários</button>
-      <label>O teu número para teste<input type="tel" value={phone} onChange={e=>{setPhone(e.target.value);setPreview(null);}} placeholder="+351…"/></label>
-      <button className="button button-secondary" disabled={busy||!body.trim()||!phone.trim()} onClick={()=>void prepare(true)}>Preparar envio de teste</button>
-      {preview&&<section><h3>Confirmar envio · {preview.recipients.length} destinatário(s)</h3>
-        {preview.recipients.map((r,i)=><article className="portal-list-row" key={i}><strong>{r.name} · +{r.phone}</strong><p>{r.message}</p></article>)}
-        <button className="button button-primary" disabled={busy||!preview.recipients.length} onClick={()=>void confirm()}>Confirmar e colocar em fila</button>
-        <button className="button button-secondary" onClick={()=>setPreview(null)}>Cancelar</button></section>}
-    </div>
-    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-    <div className="panel form-panel"><h2>Histórico de envios</h2>
-      {!status?.jobs.length?<p>Sem envios registados.</p>:status.jobs.map(j=><article className="portal-list-row" key={j.id}>
-        <strong>{j.is_test?"Teste":members.find(m=>m.id===j.member_id)?.full_name??"Sócio"} · {labels[j.status]??j.status}</strong>
-        <small>{new Date(j.created_at).toLocaleString("pt-PT",{timeZone:"Europe/Lisbon"})}{j.reason?" · "+j.reason:""}</small></article>)}
-    </div>
+    </section></div>}
+    {tab==="history"&&<div className="wa-local-content"><section className="panel wa-local-panel">
+      <div className="wa-local-heading"><div><h3>Histórico de envios</h3><p>Últimos envios e respetivos estados.</p></div></div>
+      {!status?.jobs.length?<p className="wa-local-hint">Sem envios registados.</p>:<div className="wa-local-member-list">{status.jobs.map(j=><article className="wa-local-row" key={j.id}>
+        <strong>{j.is_test?"Teste":members.find(m=>m.id===j.member_id)?.full_name??"Sócio"}</strong>
+        <span>{labels[j.status]??j.status}</span><small>{new Date(j.created_at).toLocaleString("pt-PT",{timeZone:"Europe/Lisbon"})}{j.reason?" · "+j.reason:""}</small>
+      </article>)}</div>}
+    </section></div>}
   </section>;
 }
