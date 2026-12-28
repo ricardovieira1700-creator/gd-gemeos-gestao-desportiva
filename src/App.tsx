@@ -2093,8 +2093,9 @@ function SquadPrintPreview({ document: squad, onClose }: { document: SquadDocume
       <button className="button button-secondary" onClick={onClose}>Fechar</button>
     </div>
     <article className="squad-preview-paper">
-      <p>Grupo Desportivo de Gémeos</p><h1>Convocatória · {squad.title}</h1>
-      {squad.details.map((detail, i) => <p key={i}>{detail}</p>)}
+      <header className="squad-paper-header"><img src="/gd-gemeos-logo.png" alt="" /><div><p>Grupo Desportivo de Gémeos</p><h1>Convocatória</h1><span>{squad.title}</span></div></header>
+      <section className="squad-paper-details"><h2>Informações do jogo</h2>{squad.details.map((detail, i) => <p key={i}>{detail}</p>)}</section>
+      <h2>Atletas convocados · {squad.players.length}</h2>
       <table><thead><tr><th>N.º</th><th>Atleta</th><th>Função</th></tr></thead>
         <tbody>{squad.players.map((player, i) => <tr key={i}><td>{player.number}</td><td>{player.name}</td><td>{player.role}</td></tr>)}</tbody>
       </table>
