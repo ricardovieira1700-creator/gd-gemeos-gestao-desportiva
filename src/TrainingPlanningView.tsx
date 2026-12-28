@@ -6,6 +6,8 @@ import TacticalBoard, { TacticalBoardPreview } from "./TacticalBoard";
 import ActionDialog from "./ActionDialog";
 import { TrainingRsvpManager } from "./TrainingRsvp";
 import { matchesTrainingFilters, trainingTimeRange } from "./domain/training-planning.js";
+import TrainingCatalogPicker, { type CatalogRow } from "./TrainingCatalogPicker";
+import { catalogToExercise, svgToPng } from "./domain/training-catalog.js";
 
 type Profile = { id: string; club_id: string; full_name: string; role: "admin" | "coach" | "coordinator" | "secretary" | "fiscal" | "health_staff" | "wellbeing_staff" };
 type TeamSeason = {
@@ -148,6 +150,7 @@ export default function TrainingPlanningView({
   const [editor, setEditor] = useState<SessionDraft | null>(null);
   const [exerciseDraft, setExerciseDraft] = useState<Exercise | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [attendanceBusy, setAttendanceBusy] = useState("");
   const [search, setSearch] = useState("");
@@ -284,6 +287,7 @@ export default function TrainingPlanningView({
     if (exerciseDraft?.diagram_url.startsWith("blob:")) URL.revokeObjectURL(exerciseDraft.diagram_url);
     setExerciseDraft(null);
     setLibraryOpen(false);
+    setCatalogOpen(false);
   }
 
   useEffect(() => {
@@ -316,6 +320,16 @@ export default function TrainingPlanningView({
     });
     setLibrarySearch("");
     setLibraryOpen(false);
+  }
+
+  async function chooseCatalogExercise(row: CatalogRow) {
+    const file = await svgToPng(row.svg);
+    const exercise = catalogToExercise(row);
+    setExerciseDraft({ ...emptyExercise(), ...exercise,
+      description: exercise.description + "\nMaterial: " + row.material + "\nJogadores: " + row.jogadores,
+      diagram_file: file, diagram_url: URL.createObjectURL(file),
+    });
+    setCatalogOpen(false); setLibraryOpen(false);
   }
 
   async function saveSession(event: FormEvent<HTMLFormElement>) {
@@ -621,6 +635,8 @@ export default function TrainingPlanningView({
             <section className="training-exercise-modal">
               <div className="training-exercise-modal-heading"><div><p className="eyebrow">Planeamento · Exercício {editor.exercises.length + 1} de 30</p><h2 id="training-exercise-modal-title">Criar exercício</h2><p>Define a dinâmica, organiza o espaço e desenha o esquema tático.</p></div><button type="button" className="exercise-close-button" aria-label="Fechar criação do exercício" onClick={closeExerciseComposer}>×</button></div>
               <div className="exercise-source-toolbar"><div><span className="exercise-source-mark">▤</span><span><strong>Começar de um exercício existente?</strong><small>{libraryExercises.length} exercícios na biblioteca do clube</small></span></div><button type="button" className="button button-secondary button-small" aria-expanded={libraryOpen} onClick={() => setLibraryOpen((open) => !open)}>{libraryOpen ? "Fechar biblioteca" : "Escolher da biblioteca"}</button></div>
+              <button type="button" className="button button-secondary" aria-expanded={catalogOpen} onClick={() => setCatalogOpen(v => !v)}>{catalogOpen ? "Fechar catálogo" : "Explorar 1.000 exercícios"}</button>
+              {catalogOpen && <TrainingCatalogPicker scope={profile.club_id+":"+profile.id} initialAge={teamSeason.teams?.category ?? teamSeason.teams?.name} onSelect={chooseCatalogExercise} />}
               {libraryOpen && <section className="exercise-library-picker">
                 <div className="exercise-library-picker-heading"><div><strong>Biblioteca do clube</strong><small>Usa um exercício como base e adapta esta ficha.</small></div><input type="search" value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} placeholder="Pesquisar por nome ou objetivo" aria-label="Pesquisar biblioteca de exercícios" /></div>
                 <div className="exercise-library-picker-list">{libraryExercises.filter((item) => `${item.title} ${item.category} ${item.objective} ${item.tags?.join(" ") ?? ""}`.toLocaleLowerCase("pt-PT").includes(librarySearch.toLocaleLowerCase("pt-PT"))).slice(0, 8).map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{item.category} · {item.duration_minutes} min{item.objective ? ` · ${item.objective}` : ""}</small></div><button type="button" className="button button-secondary button-small" onClick={() => chooseLibraryExercise(item)}>Usar exercício</button></article>)}{libraryExercises.length === 0 && <p className="training-empty-inline">Ainda não há exercícios partilhados. Podes criar um novo e guardá-lo na biblioteca.</p>}{libraryExercises.length > 0 && libraryExercises.filter((item) => `${item.title} ${item.category} ${item.objective} ${item.tags?.join(" ") ?? ""}`.toLocaleLowerCase("pt-PT").includes(librarySearch.toLocaleLowerCase("pt-PT"))).length === 0 && <p className="training-empty-inline">Não encontrei exercícios com essa pesquisa.</p>}</div>
