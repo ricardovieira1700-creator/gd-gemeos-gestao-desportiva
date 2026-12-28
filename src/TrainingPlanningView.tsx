@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ChangeEvent, FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import TacticalBoard, { TacticalBoardPreview } from "./TacticalBoard";
@@ -644,7 +645,7 @@ export default function TrainingPlanningView({
         </section>}
       </>}
 
-      <div className="training-print-root" aria-hidden="true">{sessions.filter((item) => selectedPrint.includes(item.id)).map((session) => <PrintSheet key={session.id} session={session} teamSeason={teamSeason} exercises={exercises[session.id] ?? []} microcycle={microcycles.find((item) => item.id === session.microcycle_id)} attendance={attendance.filter((item) => item.training_session_id === session.id)} registrations={registrations} />)}</div>
+      {selectedPrint.length > 0 && createPortal(<div className="training-print-root" aria-hidden="true">{sessions.filter((item) => selectedPrint.includes(item.id)).map((session) => <PrintSheet key={session.id} session={session} teamSeason={teamSeason} exercises={exercises[session.id] ?? []} microcycle={microcycles.find((item) => item.id === session.microcycle_id)} attendance={attendance.filter((item) => item.training_session_id === session.id)} registrations={registrations} />)}</div>, document.body)}
       {executionSession && <ExecutionDialog session={executionSession} exercises={exercises[executionSession.id] ?? []} saving={saving} onClose={() => setExecutionSession(null)} onSave={(rows, notes) => void saveExecution(executionSession, rows, notes)} />}
     </div>
   );
