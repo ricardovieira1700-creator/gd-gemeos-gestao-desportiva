@@ -13,18 +13,27 @@ const hasCallbackError = callbackUrl.searchParams.has("error") || callbackHash.h
 export const supabase: SupabaseClient<any> | null =
   url && anonKey ? createClient<any>(url, anonKey, { auth: { persistSession: true, detectSessionInUrl: false } }) : null;
 
-let callbackResult: Promise<"none" | "password" | "expired"> | undefined;
+type CallbackResult = "none" | "confirm" | "password" | "expired";
+let callbackResult: Promise<CallbackResult> | undefined;
+let confirmedCallback: Promise<CallbackResult> | undefined;
 
-export function finishAuthCallback(client: SupabaseClient<any>): Promise<"none" | "password" | "expired"> {
+export function finishAuthCallback(client: SupabaseClient<any>): Promise<CallbackResult> {
   return callbackResult ??= processAuthCallback(client);
 }
 
-async function processAuthCallback(client: SupabaseClient<any>): Promise<"none" | "password" | "expired"> {
+// Email scanners can open a link before its recipient. Verify a token hash only
+// after the recipient explicitly chooses to continue.
+export function confirmPasswordCallback(client: SupabaseClient<any>): Promise<CallbackResult> {
+  return confirmedCallback ??= processAuthCallback(client, true);
+}
+
+async function processAuthCallback(client: SupabaseClient<any>, confirmed = false): Promise<CallbackResult> {
   const code = callbackUrl.searchParams.get("code");
   const tokenHash = callbackUrl.searchParams.get("token_hash");
   const accessToken = callbackHash.get("access_token");
   const refreshToken = callbackHash.get("refresh_token");
   if (!isPasswordCallback && !hasCallbackError && !code && !accessToken) return "none";
+  if (tokenHash && isPasswordCallback && !hasCallbackError && !confirmed) return "confirm";
   try {
     if (hasCallbackError) return "expired";
     let result;
@@ -38,7 +47,7 @@ async function processAuthCallback(client: SupabaseClient<any>): Promise<"none" 
       return "expired";
     }
     if (result.error || !result.data.session) return "expired";
-    return isPasswordCallback || code ? "password" : "none";
+    return isPasswordCallback || code || callbackUrl.searchParams.has("portal_invite") ? "password" : "none";
   } catch {
     return "expired";
   } finally {
