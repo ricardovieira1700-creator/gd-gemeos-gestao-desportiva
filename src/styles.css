@@ -2476,3 +2476,18 @@ body::before { background: #d7d6d1; height: 2px; }
   .direction-dashboard .stats-grid { grid-template-columns: minmax(0, 1fr); }
   .direction-dashboard .stats-grid .stat-card { min-height: 90px; }
 }
+
+.topbar-actions { display: flex; align-items: center; gap: 14px; }
+.birthday-bell { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #444; border-radius: 8px; color: #eee; background: #202020; cursor: pointer; }
+.birthday-count { position: absolute; top: -5px; right: -5px; min-width: 18px; padding: 2px 4px; border-radius: 12px; background: #eee; color: #171717; font-size: 11px; font-weight: 700; }
+.birthday-toast { position: fixed; z-index: 65; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; max-width: min(440px, calc(100vw - 32px)); padding: 10px 12px; border: 1px solid #555; border-radius: 9px; background: #252525; box-shadow: 0 8px 24px #0008; }
+.birthday-toast button { color: #eee; background: none; border: 0; padding: 6px; cursor: pointer; text-align: left; }
+.birthday-toast strong { text-decoration: underline; }
+.birthday-dialog { width: min(440px, calc(100vw - 32px)); padding: 22px; color: #eee; background: #1c1c1c; border: 1px solid #484848; border-radius: 12px; }
+.birthday-dialog::backdrop { background: #000a; }
+.birthday-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.birthday-dialog h2 { font-size: 20px; margin: 0; }
+.birthday-dialog ul { list-style: none; padding: 0; margin: 16px 0 0; }
+.birthday-dialog li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #393939; }
+.birthday-dialog li span { color: #bbb; }
+@media (max-width: 800px) { .birthday-toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }

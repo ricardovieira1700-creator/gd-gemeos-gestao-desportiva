@@ -1,3 +1,4 @@
+import BirthdayNotifications from "./BirthdayNotifications";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
@@ -622,7 +623,7 @@ function StaffOnlyApp({ client, profile, mode }: {
         <div className="sidebar-bottom"><span className="season-pill">{label}</span><div className="user-card"><div className="avatar">{initials(profile.full_name)}</div><div className="user-name"><strong>{profile.full_name}</strong><small>{label}</small></div><button className="icon-button" title="Terminar sessão" onClick={() => void signOutAndClearOfflineData(client)}>↗</button></div></div>
       </aside>
       <div className="main-column">
-        <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></header>
+        <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="topbar-actions">{mode === "secretary" && <BirthdayNotifications client={client} clubId={profile.club_id} />}<div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></div></header>
         <main className="page-content">
           {mode === "secretary" ? <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={() => undefined} accessMode="secretary" /> : <FiscalFinanceView client={client} clubId={profile.club_id} />}
         </main>
@@ -845,7 +846,10 @@ function ClubApp({
               <span>{teamSeason.teams?.name ?? "Equipa"} <i>·</i> {teamSeason.seasons?.name ?? "Época"}</span>
             )}
           </div>
-          <div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div>
+          <div className="topbar-actions">
+            {profile.role === "admin" && <BirthdayNotifications client={client} clubId={profile.club_id} />}
+            <div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div>
+          </div>
         </header>
 
         <main className="page-content">
