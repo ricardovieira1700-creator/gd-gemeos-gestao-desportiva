@@ -7,6 +7,7 @@ import ClubOperationsView from "./ClubOperationsView";
 import WhatsAppAutomationView from "./WhatsAppAutomationView";
 import WhatsAppLocalView from "./WhatsAppLocalView";
 import ProductionCheckView from "./ProductionCheckView";
+import { isAssociateMember } from "./domain/club-members.js";
 
 type MemberType = "associate" | "athlete" | "guardian" | "coach" | "other";
 type Member = { id: string; member_number: number; full_name: string; member_type: MemberType; email: string | null; phone: string | null; team_season_id: string | null; athlete_id: string | null; active: boolean; date_of_birth: string | null; membership_renewal_date: string | null; whatsapp_opt_in_at: string | null; whatsapp_opt_out_at: string | null; whatsapp_opt_in_source: string | null; whatsapp_opt_in_purpose: string | null };
@@ -128,6 +129,10 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     void load();
     return () => { active = false; };
   }, [client, clubId, reloadCounter]);
+
+  // Athlete billing records remain available to the youth-fee workflow.
+  const associateMembers = useMemo(() => members.filter(isAssociateMember), [members]);
+  const associateIds = useMemo(() => new Set(associateMembers.map(member => member.id)), [associateMembers]);
 
   const paymentsByDue = useMemo(() => {
     const totals = new Map<string, number>();
@@ -324,14 +329,6 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     setMessage("Sócio registado."); setReloadCounter((value) => value + 1);
   }
 
-  async function linkMemberAthlete(member: Member, athleteId: string) {
-    const athlete = athletes.find((item) => item.id === athleteId);
-    const { error } = await client.from("club_members").update({ athlete_id: athleteId || null }).eq("id", member.id);
-    if (error) { setMessage(error.code === "23505" ? "Este atleta já está ligado a outro registo de sócio." : "Não foi possível ligar os registos."); return; }
-    setMembers((current) => current.map((item) => item.id === member.id ? { ...item, athlete_id: athleteId || null, full_name: athlete?.full_name ?? item.full_name } : item));
-    setMessage(athleteId ? "Registos ligados. As alterações futuras ao nome do atleta ficam sincronizadas." : "Ligação ao atleta removida.");
-  }
-
   async function toggleMember(member: Member) {
     const { error } = await client.from("club_members").update({ active: !member.active }).eq("id", member.id);
     if (error) { setMessage("Não foi possível atualizar o estado do sócio."); return; }
@@ -377,7 +374,7 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
     const description = String(data.get("description") ?? "").trim();
     const amount = Number(data.get("amount")); const dueDateValue = String(data.get("due_date") ?? "");
     const seasonId = String(data.get("season_id") ?? "") || null;
-    const activeMembers = members.filter((member) => member.active);
+    const activeMembers = associateMembers.filter((member) => member.active);
     if (!activeMembers.length) { setMessage("Não há sócios ativos para emitir quotas."); return; }
     const newRows = activeMembers.filter((member) => !dues.some((due) => due.member_id === member.id && due.description === description && due.due_date === dueDateValue && due.season_id === seasonId));
     if (!newRows.length) { setMessage("Já existem quotas com estes dados para todos os sócios ativos."); return; }
@@ -521,12 +518,12 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
                 <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : "Guardar sócio"}</button>
               </form></FormDisclosure>
               <section className="panel form-panel table-panel">
-                <div className="panel-heading"><div><p className="eyebrow">Diretório</p><h2>Sócios registados</h2></div><span className="count-pill">{members.length}</span></div>
-                {members.length === 0 ? <EmptyState title="Ainda sem sócios registados" detail="Adiciona os primeiros sócios e contactos do clube." /> : (
-                  <div className="club-member-list">{members.map((member) => (
+                <div className="panel-heading"><div><p className="eyebrow">Diretório</p><h2>Sócios registados</h2></div><span className="count-pill">{associateMembers.length}</span></div>
+                {associateMembers.length === 0 ? <EmptyState title="Ainda sem sócios registados" detail="Adiciona os primeiros sócios e contactos do clube." /> : (
+                  <div className="club-member-list">{associateMembers.map((member) => (
                     <article className="club-member-row" key={member.id}>
                       <span className="shirt-number">{member.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
-                      <div className="club-member-copy"><strong>{member.full_name}</strong><small>N.º de sócio {member.member_number} · {typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}{member.date_of_birth ? ` · Nascimento: ${formatDate(member.date_of_birth)}` : ""}</small><label className="member-athlete-link">Atleta ligado<select value={member.athlete_id ?? ""} onChange={(event) => void linkMemberAthlete(member, event.target.value)}><option value="">Sem ligação</option>{athletes.filter((athlete) => !members.some((item) => item.athlete_id === athlete.id && item.id !== member.id)).map((athlete) => <option key={athlete.id} value={athlete.id}>{athlete.full_name}</option>)}</select></label></div>
+                      <div className="club-member-copy"><strong>{member.full_name}</strong><small>N.º de sócio {member.member_number} · {typeLabel(member.member_type)}{member.team_season_id ? ` · ${teamLabel(teamSeasons, member.team_season_id)}` : ""}</small><small>{[member.email, member.phone].filter(Boolean).join(" · ") || "Sem contacto registado"}{member.date_of_birth ? ` · Nascimento: ${formatDate(member.date_of_birth)}` : ""}</small></div>
                       <div className="member-communication-actions"><span className={hasCurrentWhatsAppConsent(member) ? "season-open-pill" : "member-inactive-pill"}>{hasCurrentWhatsAppConsent(member) ? "WhatsApp autorizado" : "Sem autorização WhatsApp"}</span><button type="button" className="button button-secondary button-small" disabled={busy} onClick={() => void updateMemberWhatsAppConsent(member, !hasCurrentWhatsAppConsent(member))}>{hasCurrentWhatsAppConsent(member) ? "Remover autorização" : "Registar autorização"}</button></div>
                       <span className={member.active ? "season-open-pill" : "member-inactive-pill"}>{member.active ? "Ativo" : "Inativo"}</span>
                       <button type="button" className="button button-secondary button-small" onClick={() => void toggleMember(member)}>{member.active ? "Desativar" : "Reativar"}</button>
@@ -540,27 +537,27 @@ export default function ClubManagementView({ client, clubId, profileId, teamSeas
           {section === "quotas" && (
             <div className="page-stack">
               <FormDisclosure title="Emitir quota para sócios ativos"><form className="panel form-panel" onSubmit={(event) => void addBulkDues(event)}>
-                <div className="panel-heading"><div><p className="eyebrow">Mensalidades</p><h2>Emitir quota para sócios ativos</h2></div><span className="count-pill">{members.filter((item) => item.active).length}</span></div>
+                <div className="panel-heading"><div><p className="eyebrow">Mensalidades</p><h2>Emitir quota para sócios ativos</h2></div><span className="count-pill">{associateMembers.filter((item) => item.active).length}</span></div>
                 <div className="form-grid"><label>Descrição<input name="description" defaultValue="Mensalidade" required maxLength={100} /></label><label>Época<select name="season_id" defaultValue=""><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label><label>Valor (€)<input name="amount" type="number" min="0.01" step="0.01" required /></label><label>Data limite<input name="due_date" type="date" required /></label></div>
                 <p className="privacy-hint">Emite uma quota por cada sócio ativo; duplicados com a mesma descrição, época e data são ignorados.</p>
-                <button className="button button-primary" disabled={busy || members.every((item) => !item.active)}>{busy ? "A emitir…" : "Emitir para todos os ativos"}</button>
+                <button className="button button-primary" disabled={busy || associateMembers.every((item) => !item.active)}>{busy ? "A emitir…" : "Emitir para todos os ativos"}</button>
               </form></FormDisclosure>
               <FormDisclosure title="Registar quota"><form className="panel form-panel" onSubmit={(event) => void addDue(event)}>
                 <div className="panel-heading"><div><p className="eyebrow">Contas a receber</p><h2>Registar quota</h2></div></div>
                 <div className="form-grid">
-                  <label className="field-wide">Sócio<select value={dueMember} onChange={(event) => setDueMember(event.target.value)} required><option value="">Seleciona um sócio</option>{members.map((member) => <option key={member.id} value={member.id}>{member.full_name}{!member.active ? " · Inativo" : ""}</option>)}</select></label>
+                  <label className="field-wide">Sócio<select value={dueMember} onChange={(event) => setDueMember(event.target.value)} required><option value="">Seleciona um sócio</option>{associateMembers.map((member) => <option key={member.id} value={member.id}>{member.full_name}{!member.active ? " · Inativo" : ""}</option>)}</select></label>
                   <label>Descrição<input value={dueDescription} onChange={(event) => setDueDescription(event.target.value)} required maxLength={100} placeholder="Quota mensal" /></label>
                   <label>Época<select value={dueSeason} onChange={(event) => setDueSeason(event.target.value)}><option value="">Sem época</option>{seasonOptions.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label>
                   <label>Valor (€)<input type="number" min="0.01" step="0.01" inputMode="decimal" value={dueAmount} onChange={(event) => setDueAmount(event.target.value)} required /></label>
                   <label>Data limite<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} required /></label>
                   <label className="field-wide">Link de pagamento online (opcional)<input type="url" value={duePaymentUrl} onChange={(event) => setDuePaymentUrl(event.target.value)} placeholder="Link criado no banco ou fornecedor de pagamentos" /></label>
                 </div>
-                <button className="button button-primary" disabled={busy || members.length === 0}>{busy ? "A guardar…" : "Registar quota"}</button>
+                <button className="button button-primary" disabled={busy || associateMembers.length === 0}>{busy ? "A guardar…" : "Registar quota"}</button>
               </form></FormDisclosure>
               <section className="panel form-panel table-panel">
-                <div className="panel-heading"><div><p className="eyebrow">Estado das quotas</p><h2>Quotas emitidas</h2></div><span className="count-pill">{dues.length}</span></div>
-                {dues.length === 0 ? <EmptyState title="Ainda sem quotas" detail="Regista uma quota para começar a acompanhar valores pagos e em dívida." /> : (
-                  <div className="club-due-list">{dues.map((due) => {
+                <div className="panel-heading"><div><p className="eyebrow">Estado das quotas</p><h2>Quotas emitidas</h2></div><span className="count-pill">{dues.filter(due => associateIds.has(due.member_id)).length}</span></div>
+                {!dues.some(due => associateIds.has(due.member_id)) ? <EmptyState title="Ainda sem quotas" detail="Regista uma quota para começar a acompanhar valores pagos e em dívida." /> : (
+                  <div className="club-due-list">{dues.filter(due => associateIds.has(due.member_id)).map((due) => {
                     const member = members.find((item) => item.id === due.member_id);
                     const paid = paymentsByDue.get(due.id) ?? 0;
                     const balance = Math.max(0, due.amount - paid);
