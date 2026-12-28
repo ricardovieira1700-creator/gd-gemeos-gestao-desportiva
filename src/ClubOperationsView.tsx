@@ -325,7 +325,11 @@ export default function ClubOperationsView({ client, clubId, profileId, teamSeas
   }
 
   return <div className="page-stack club-operations">
-    <div className="page-title-row ops-page-heading"><div><p className="eyebrow">Direção · Gestão do clube</p><h1>Gestão do clube</h1><p className="muted">Finanças, recursos, documentos, certificação e situação desportiva.</p></div></div>
+    <label className="ops-mobile-section">Área de gestão
+      <select value={section} onChange={(event) => setSection(event.target.value as Section)}>
+        {sections.map((item) => <option key={item.id} value={item.id}>{item.label}{item.id === "alerts" && visibleAlerts.length > 0 ? ` (${visibleAlerts.length})` : ""}</option>)}
+      </select>
+    </label>
     <div className="ops-tabs" role="tablist" aria-label="Módulos de gestão do clube">{sections.map((item) => <button key={item.id} type="button" role="tab" aria-selected={section === item.id} className={section === item.id ? "selected" : ""} onClick={() => setSection(item.id)}>{item.label}{item.id === "alerts" && visibleAlerts.length > 0 && <span>{visibleAlerts.length}</span>}</button>)}</div>
     {message && <div className="notice-banner" role="status">{message}</div>}
     {loading ? <div className="center-inline"><span className="loader" />A carregar as operações…</div> : <>

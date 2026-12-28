@@ -2453,3 +2453,26 @@ body::before { background: #d7d6d1; height: 2px; }
   .cert-criterion { padding: 14px; }
   .cert-criterion-controls label:first-child { flex: 1 1 75px; }
 }
+
+/* Keep the club area readable on narrow screens. */
+.ops-mobile-section { display: none; }
+@media (max-width: 720px) {
+  .club-operations .ops-mobile-section {
+    display: grid; gap: 7px; color: #b7bbc2; font-size: 13px; font-weight: 650;
+  }
+  .ops-mobile-section select {
+    width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #484e56;
+    border-radius: 8px; background: #20242a; color: #f3f5f7; font: inherit; font-size: 16px;
+  }
+  .club-operations .ops-tabs { display: none; }
+  .club-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .club-tabs button { font-size: 12px; white-space: normal; min-width: 0; }
+  .direction-dashboard .stats-grid .stat-card:first-child > strong { margin: 10px 0 5px; }
+  .bottom-nav-item small { font-size: 10px; white-space: normal; line-height: 1.15; }
+}
+@media (max-width: 350px) {
+  .bottom-nav { gap: 2px; padding-inline: 4px; }
+  .bottom-nav-item small { font-size: 9px; }
+  .direction-dashboard .stats-grid { grid-template-columns: minmax(0, 1fr); }
+  .direction-dashboard .stats-grid .stat-card { min-height: 90px; }
+}
