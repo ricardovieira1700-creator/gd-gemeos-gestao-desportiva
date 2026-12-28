@@ -63,6 +63,66 @@ function passwordLink(tokenHash: string, type: "invite" | "recovery"): string {
   return link.toString();
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character] ?? character);
+}
+
+async function sendAccessEmail(email: string, name: string, link: string, type: "invite" | "recovery"): Promise<boolean> {
+  const apiKey = Deno.env.get("RESEND_API_KEY")?.trim();
+  const from = Deno.env.get("AUTH_EMAIL_FROM")?.trim();
+  if (!apiKey || !from) return false;
+  const title = type === "invite" ? "Ativa a tua conta" : "Redefine a tua palavra-passe";
+  const safeName = escapeHtml(name);
+  const safeLink = escapeHtml(link);
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from, to: [email], subject: `${title} · GD Gémeos`,
+        text: `Olá, ${name}!\n\n${title} na aplicação do GD Gémeos através desta ligação pessoal:\n${link}\n\nSe não esperavas esta mensagem, podes ignorá-la.`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#202124"><h2>GD Gémeos</h2><p>Olá, ${safeName}!</p><p>${title} na aplicação do clube.</p><p><a style="display:inline-block;background:#222;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none" href="${safeLink}">${title}</a></p><p>Esta ligação é pessoal e só pode ser usada uma vez. Se não esperavas esta mensagem, podes ignorá-la.</p></div>`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) console.error("Access email provider rejected the request.", response.status);
+    return response.ok;
+  } catch {
+    console.error("Access email provider could not be reached.");
+    return false;
+  }
+}
+
+// Supabase Auth can also send using the project's configured SMTP service.
+// Its built-in sender has recipient and rate restrictions.
+async function sendWithSupabase(admin: SupabaseClient, email: string, type: "invite" | "recovery"): Promise<boolean> {
+  try {
+    if (type === "invite") {
+      const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${siteUrl}/` });
+      return !error;
+    }
+    const sender = createClient(supabaseUrl, publishableKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { error } = await sender.auth.resetPasswordForEmail(email, { redirectTo: `${siteUrl}/` });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+async function deliverAccess(admin: SupabaseClient, userId: string, email: string, name: string, token: string, type: "invite" | "recovery") {
+  const link = passwordLink(token, type);
+  if (Deno.env.get("RESEND_API_KEY")?.trim() && Deno.env.get("AUTH_EMAIL_FROM")?.trim()) {
+    const emailSent = await sendAccessEmail(email, name, link, type);
+    return { email_sent: emailSent, ...(!emailSent ? { link } : {}) };
+  }
+  if (await sendWithSupabase(admin, email, type)) return { email_sent: true };
+  // Auth may have rotated the token even if delivery failed. Generate a fresh
+  // link before offering the manual fallback.
+  const { data, error } = await admin.auth.admin.generateLink({ type, email });
+  if (error || !data?.properties?.hashed_token || data.user?.id !== userId) fail("Não foi possível gerar uma nova ligação de acesso.", 502);
+  return { email_sent: false, link: passwordLink(data.properties.hashed_token, type) };
+}
+
 type Body = {
   action?: unknown;
   club_id?: unknown;
@@ -214,7 +274,8 @@ Deno.serve(async (request: Request) => {
         console.error("Invitation link could not be generated.", inviteError?.message);
         fail("Não foi possível gerar o convite. Tenta novamente.", 502);
       }
-      return jsonResponse({ success: true, link: passwordLink(inviteData.properties.hashed_token, "invite") }, 200, headers);
+      const delivery = await deliverAccess(admin, userId, email, fullName, inviteData.properties.hashed_token, "invite");
+      return jsonResponse({ success: true, ...delivery }, 200, headers);
     }
 
     if (body.action === "update" || body.action === "set_active") {
@@ -304,7 +365,8 @@ Deno.serve(async (request: Request) => {
         console.error("Password recovery link could not be generated.", resetError?.message);
         fail("Não foi possível gerar a ligação de recuperação.", 502);
       }
-      return jsonResponse({ success: true, link: passwordLink(linkData.properties.hashed_token, linkType) }, 200, headers);
+      const delivery = await deliverAccess(admin, target.id, email, target.full_name, linkData.properties.hashed_token, linkType);
+      return jsonResponse({ success: true, ...delivery }, 200, headers);
     }
 
     fail("Operação desconhecida.");

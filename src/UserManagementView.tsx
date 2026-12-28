@@ -123,7 +123,9 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
           team_season_ids: draft.team_season_ids,
         });
         if (result?.link) setAccessLink(String(result.link));
-        setMessage(result?.link ? "Conta criada. Partilha a ligação de ativação com a pessoa." : "Conta criada. Gera uma ligação de acesso na lista de utilizadores.");
+        setMessage(result?.email_sent ? "Conta criada. O email de ativação foi enviado." : result?.link
+          ? "Conta criada, mas o email não foi enviado. Partilha a ligação de ativação com a pessoa."
+          : "Conta criada. Gera uma ligação de acesso na lista de utilizadores.");
       }
       setDraft(null);
       setReloadCounter((value) => value + 1);
@@ -145,13 +147,15 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
   }
 
   async function sendPasswordReset(user: ManagedUser) {
-    if (!window.confirm(`Gerar uma ligação para ${user.full_name} redefinir a palavra-passe?`)) return;
+    if (!window.confirm(`Enviar um email a ${user.full_name} para redefinir a palavra-passe?`)) return;
     setBusy(true); setMessage(""); setError("");
     try {
       const result = await invoke("send_password_reset", { club_id: clubId, target_user_id: user.id });
-      if (!result?.link) throw new Error("Não foi possível gerar a ligação de recuperação.");
-      setAccessLink(String(result.link));
-      setMessage("Ligação de recuperação criada. Partilha-a com a pessoa.");
+      if (result?.email_sent) setMessage("Email de recuperação enviado.");
+      else if (result?.link) {
+        setAccessLink(String(result.link));
+        setMessage("O email não foi enviado. Partilha a ligação de recuperação com a pessoa.");
+      } else throw new Error("Não foi possível gerar a ligação de recuperação.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível gerar a ligação de recuperação.");
     } finally { setBusy(false); }
@@ -206,9 +210,9 @@ export default function UserManagementView({ client, clubId, teamOptions }: {
               ))}
             </fieldset>}
           </div>
-          {!draft.id && <p className="privacy-hint">Após criar a conta, copia a ligação e partilha-a apenas com o destinatário.</p>}
+          {!draft.id && <p className="privacy-hint">A ligação de ativação é enviada por email quando o serviço de envio está configurado.</p>}
           <p className="privacy-hint">Depois de guardar, usa o separador Acessos por área para configurar as áreas de treinadores e coordenadores.</p>
-          <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : draft.id ? "Guardar alterações" : "Criar conta e gerar ligação"}</button>
+          <button className="button button-primary" disabled={busy}>{busy ? "A guardar…" : draft.id ? "Guardar alterações" : "Criar conta"}</button>
         </form>
         </ActionDialog>
       )}

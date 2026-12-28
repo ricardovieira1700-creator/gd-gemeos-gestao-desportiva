@@ -8,6 +8,7 @@ async function loadHandler(adapter) {
   let handler;
   globalThis.Deno = {
     env: { get: key => ({
+      ...globalThis.__staffTestEnv,
       SUPABASE_URL: "https://db.example.test",
       SUPABASE_ANON_KEY: "public-test",
       SUPABASE_SERVICE_ROLE_KEY: "private-test",
@@ -58,16 +59,23 @@ test("gestão de contas recusa utilizador não administrador antes de criar cont
 });
 
 const target = "22222222-2222-4222-8222-222222222222";
-function staffAdapter({ active = true, actorClub = club, failLink = false, confirmed = true } = {}) {
+function staffAdapter({ active = true, actorClub = club, failLink = false, confirmed = true, smtp = false } = {}) {
   const calls = [];
   const adapter = (_url, _key, options) => {
     if (options.global) return { auth: { getUser: async () => ({ data: { user: { id: "actor" } } }) } };
     return {
       from: table => ({ select: () => ({ eq: (field, value) => ({
-        eq: () => ({ maybeSingle: async () => ({ data: { id: target, club_id: club, is_active: active } }) }),
+        eq: () => ({ maybeSingle: async () => ({ data: { id: target, club_id: club, full_name: "Teste", is_active: active } }) }),
         maybeSingle: async () => ({ data: { id: "actor", club_id: actorClub, role: "admin", is_active: true } }),
       }) }) }),
-      auth: { admin: {
+      auth: { resetPasswordForEmail: async (...args) => {
+        calls.push(["reset", ...args]);
+        return { error: smtp ? null : { message: "SMTP unavailable" } };
+      }, admin: {
+        inviteUserByEmail: async (...args) => {
+          calls.push(["invite", ...args]);
+          return { error: smtp ? null : { message: "SMTP unavailable" } };
+        },
         getUserById: async () => ({ data: { user: { id: target, email: "test@example.test", email_confirmed_at: confirmed ? "2026-01-01" : null } } }),
         generateLink: async args => {
           calls.push(args);
@@ -100,7 +108,56 @@ test("conta por ativar recebe convite em vez de recuperação", async () => {
     assert.equal(response.status, 200);
     assert.equal(new URL((await response.json()).link).searchParams.get("type"), "invite");
   }
-  assert.deepEqual(calls.map(call => call.type), ["invite", "invite"]);
+  assert.equal(calls.filter(call => call[0] === "invite").length, 1);
+});
+
+test("Supabase envia automaticamente quando o servidor de email aceita", async () => {
+  for (const confirmed of [false, true]) {
+    const { adapter, calls } = staffAdapter({ confirmed, smtp: true });
+    const handler = await loadHandler(adapter);
+    const response = await handler(request({ action: "send_password_reset", club_id: club, target_user_id: target }));
+    const body = await response.json();
+    assert.equal(body.email_sent, true);
+    assert.equal(body.link, undefined);
+    assert.ok(calls.some(call => call[0] === (confirmed ? "reset" : "invite")));
+  }
+});
+
+test("envio automático usa o serviço configurado e não devolve a ligação", async () => {
+  const { adapter } = staffAdapter();
+  const originalFetch = globalThis.fetch;
+  globalThis.__staffTestEnv = { RESEND_API_KEY: "test-key", AUTH_EMAIL_FROM: "club@example.test" };
+  let sent;
+  globalThis.fetch = async (url, options) => {
+    sent = { url, body: JSON.parse(options.body) };
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const handler = await loadHandler(adapter);
+    const response = await handler(request({ action: "send_password_reset", club_id: club, target_user_id: target }));
+    const body = await response.json();
+    assert.equal(body.email_sent, true);
+    assert.equal(body.link, undefined);
+    assert.equal(sent.url, "https://api.resend.com/emails");
+    assert.deepEqual(sent.body.to, ["test@example.test"]);
+    assert.match(sent.body.text, /token_hash=synthetic-token/);
+  } finally { globalThis.fetch = originalFetch; delete globalThis.__staffTestEnv; }
+});
+
+test("falha no envio disponibiliza ligação manual sem afirmar entrega", async () => {
+  const { adapter } = staffAdapter();
+  const originalFetch = globalThis.fetch;
+  const originalError = console.error;
+  globalThis.__staffTestEnv = { RESEND_API_KEY: "test-key", AUTH_EMAIL_FROM: "club@example.test" };
+  globalThis.fetch = async () => new Response("{}", { status: 403 });
+  console.error = () => {};
+  try {
+    const handler = await loadHandler(adapter);
+    const response = await handler(request({ action: "send_password_reset", club_id: club, target_user_id: target }));
+    const body = await response.json();
+    assert.equal(body.email_sent, false);
+    assert.equal(new URL(body.link).searchParams.get("type"), "recovery");
+  } finally { globalThis.fetch = originalFetch; console.error = originalError; delete globalThis.__staffTestEnv; }
 });
 
 test("ligação não é gerada para conta desativada ou direção de outro clube", async () => {
@@ -141,6 +198,7 @@ function inviteAdapter({ existing = false, profileFailure = false, teamFailure =
         delete: () => ({ eq: async (_field, id) => { calls.push(["delete", table, id]); return {}; } }),
       }),
       auth: { admin: {
+        inviteUserByEmail: async () => ({ error: { message: "SMTP unavailable" } }),
         listUsers: async () => ({ data: { users: existing ? [{ email: "test@example.test" }] : [] } }),
         createUser: async args => {
           calls.push(["create", args]);
