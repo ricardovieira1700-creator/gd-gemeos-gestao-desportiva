@@ -14,7 +14,7 @@ import {
 } from "./lib/offline-events";
 import { readLocalCache, removeLocalCache, writeLocalCache } from "./lib/offline-cache";
 import { clearOfflineData, signOutAndClearOfflineData } from "./lib/session-cleanup";
-import { supabase, finishAuthCallback } from "./lib/supabase";
+import { supabase, finishAuthCallback, confirmPasswordCallback } from "./lib/supabase";
 import EvolutionView, { type EvolutionTeamSeason } from "./EvolutionView";
 import ClubManagementView from "./ClubManagementView";
 import SensitiveAccessView from "./SensitiveAccessView";
@@ -259,6 +259,8 @@ function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
   const [loading, setLoading] = useState(true);
   const [passwordSetup, setPasswordSetup] = useState(false);
   const [callbackError, setCallbackError] = useState(false);
+  const [confirmActivation, setConfirmActivation] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -266,6 +268,7 @@ function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
     void (async () => {
       const callback = await finishAuthCallback(client);
       if (!active) return;
+      if (callback === "confirm") setConfirmActivation(true);
       if (callback === "password") setPasswordSetup(true);
       if (callback === "expired") setCallbackError(true);
       const { data: sessionData } = await client.auth.getSession();
@@ -285,9 +288,26 @@ function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
     };
   }, [client]);
 
+  async function confirmActivationLink() {
+    if (confirming) return;
+    setConfirming(true);
+    const result = await confirmPasswordCallback(client);
+    setConfirming(false);
+    setConfirmActivation(false);
+    if (result === "password") setPasswordSetup(true);
+    else setCallbackError(true);
+  }
+
   if (loading) {
     return <main className="center-state"><span className="loader" />A carregar a sessão…</main>;
   }
+  if (confirmActivation) return <main className="setup-page"><section className="login-card password-setup-card">
+    <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+    <p className="eyebrow">Acesso individual · GD Gémeos</p>
+    <h2>Confirmar ligação de acesso</h2>
+    <p className="muted">Continua para validar a ligação e definir a tua palavra-passe.</p>
+    <button type="button" className="button button-primary button-full" disabled={confirming} onClick={() => void confirmActivationLink()}>{confirming ? "A validar…" : "Continuar"}</button>
+  </section></main>;
   if (passwordSetup) return <PasswordSetupScreen client={client} />;
   if (!session || callbackError) return <LoginScreen client={client} callbackError={callbackError} />;
   return <SignedInApp client={client} session={session} />;
