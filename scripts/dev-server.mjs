@@ -18,6 +18,7 @@ const compiler = await context({
   jsx: "automatic",
   write: false,
   define: {
+    "import.meta.env.VITE_VAPID_PUBLIC_KEY": JSON.stringify(process.env.VITE_VAPID_PUBLIC_KEY ?? ""),
     "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(process.env.VITE_SUPABASE_URL ?? ""),
     "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify(process.env.VITE_SUPABASE_ANON_KEY ?? ""),
     "import.meta.env.PROD": "false",
@@ -46,6 +47,9 @@ const publicTypes = new Map([
   ["/sw.js", "text/javascript; charset=utf-8"],
   ["/icon.svg", "image/svg+xml"],
   ["/gd-gemeos-logo.png", "image/png"],
+  ["/favicon.ico", "image/x-icon"],
+  ["/apple-touch-icon.png", "image/png"],
+  ["/safari-pinned-tab.svg", "image/svg+xml"],
   ...[32, 64, 180, 192, 512].map(size => [`/gd-app-icon-${size}.png`, "image/png"]),
 ]);
 

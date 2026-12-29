@@ -87,6 +87,36 @@ function render(size) {
   }
   return png(size,out);
 }
+// Safari pinned tabs use a single-colour, transparent vector silhouette.
+const grid = 256, silhouette = [];
+for (let y=0;y<grid;y++) {
+  let start=-1;
+  for (let x=0;x<=grid;x++) {
+    const sx=Math.floor(left+(x+.5)*(right-left+1)/grid);
+    const sy=Math.floor(top+(y+.5)*(bottom-top+1)/grid);
+    const filled=x<grid && pixels[(sy*width+sx)*4+3]>100;
+    if (filled && start<0) start=x;
+    if (!filled && start>=0) {
+      silhouette.push(`M${start} ${y}h${x-start}v1h-${x-start}z`);
+      start=-1;
+    }
+  }
+}
+await writeFile(new URL("../public/safari-pinned-tab.svg",import.meta.url),
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#000" d="${silhouette.join("")}"/></svg>\n`);
+const icon32=render(32), icon64=render(64), icon256=render(256);
+const icoHeader=Buffer.alloc(6+3*16);
+icoHeader.writeUInt16LE(1,2); icoHeader.writeUInt16LE(3,4);
+let icoOffset=icoHeader.length;
+for (const [index,[size,data]] of [[32,icon32],[64,icon64],[256,icon256]].entries()) {
+  const at=6+index*16;
+  icoHeader[at]=size===256?0:size; icoHeader[at+1]=size===256?0:size;
+  icoHeader.writeUInt16LE(1,at+4); icoHeader.writeUInt16LE(32,at+6);
+  icoHeader.writeUInt32LE(data.length,at+8); icoHeader.writeUInt32LE(icoOffset,at+12);
+  icoOffset+=data.length;
+}
+await writeFile(new URL("../public/favicon.ico",import.meta.url),Buffer.concat([icoHeader,icon32,icon64,icon256]));
+await writeFile(new URL("../public/apple-touch-icon.png",import.meta.url),render(180));
 for (const size of [32,64,180,192,512]) {
   const data=render(size);
   await writeFile(new URL(`../public/gd-app-icon-${size}.png`,import.meta.url),data);
