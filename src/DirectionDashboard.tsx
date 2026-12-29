@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import DashboardIcon from "./DashboardIcon";
+import DashboardStandings from "./DashboardStandings";
 import ClubPhotoGallery from "./ClubPhotoGallery";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deadlineAlerts, lisbonDay } from "./domain/deadline-alerts.js";
@@ -104,6 +105,7 @@ export default function DirectionDashboard({ client, clubId, teams, onNavigate }
       <div><p className="eyebrow">Direção · {season || "Clube"}</p><h1>Visão do clube</h1><p className="muted">O estado desportivo, financeiro e administrativo num só lugar.</p></div>
       <button className="button button-secondary dashboard-refresh" disabled={loading} onClick={() => setRevision(v => v + 1)}><DashboardIcon name="refresh" /> Atualizar</button>
     </section>
+    <DashboardStandings client={client} teams={teams} revision={revision} />
     {error && <div className="form-error" role="alert">{error} Os indicadores podem estar incompletos.</div>}
     {loading ? <div className="center-inline"><span className="loader" />A carregar o painel…</div> : summary && data && <>
       <section className="stats-grid direction-stats">

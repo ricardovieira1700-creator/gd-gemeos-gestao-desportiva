@@ -2531,3 +2531,10 @@ body::before { background: #d7d6d1; height: 2px; }
     border-radius: 11px;
   }
 }
+
+.dashboard-standings { min-width: 0; }
+.dashboard-standings-source + .dashboard-standings-source { margin-top: 20px; border-top: 1px solid #393937; padding-top: 20px; }
+.dashboard-standings .table-scroll { overflow-x: auto; }
+.dashboard-standings .evolution-table { width: 100%; }
+.dashboard-standings .team-stats-linked { background: #303633; font-weight: 700; }
+.dashboard-standings-source .panel-heading { margin-bottom: 12px; }
