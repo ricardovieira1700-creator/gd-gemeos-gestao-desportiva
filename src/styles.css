@@ -2498,3 +2498,36 @@ body::before { background: #d7d6d1; height: 2px; }
   .club-tabs { width: 100%; }
   .club-tabs button { white-space: normal; min-width: 0; }
 }
+
+/* Club app mark in the navigation and access screens. */
+.brand-mark:has(.app-brand-icon) {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  border-radius: 14px;
+}
+.brand-mark .app-brand-icon {
+  filter: none;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.brand-lockup .brand-mark:has(.app-brand-icon) {
+  width: 68px;
+  height: 68px;
+  flex-basis: 68px;
+}
+.login-brand .brand-mark:has(.app-brand-icon),
+.setup-card .brand-mark:has(.app-brand-icon) {
+  width: 88px;
+  height: 88px;
+  flex-basis: 88px;
+  border-radius: 20px;
+}
+@media (max-width: 720px) {
+  .mobile-brand .brand-mark:has(.app-brand-icon) {
+    width: 42px;
+    height: 42px;
+    flex-basis: 42px;
+    border-radius: 11px;
+  }
+}
