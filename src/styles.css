@@ -2539,7 +2539,29 @@ body::before { background: #d7d6d1; height: 2px; }
 .dashboard-standings .team-stats-linked { background: #303633; font-weight: 700; }
 .dashboard-standings-source .panel-heading { margin-bottom: 12px; }
 
-.dashboard-standings { padding: 12px; }
+.dashboard-standings { padding: 18px 22px; }
+.standings-heading, .standings-detail-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.standings-heading { margin-bottom: 12px; }
+.standings-heading h2 { margin: 0; font-size: 22px; }
+.standings-heading > span, .standings-detail-meta { color: #aaa9a5; font-size: 12px; }
+.dashboard-standings-source + .dashboard-standings-source { margin-top: 8px; padding-top: 0; border-top: 0; }
+.dashboard-standings-source { border: 1px solid #393937; border-radius: 6px; background: #1b1c1c; }
+.dashboard-standings-source > summary { display: flex; align-items: center; gap: 16px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.dashboard-standings-source > summary::-webkit-details-marker { display: none; }
+.dashboard-standings-source > summary:focus-visible { outline: 2px solid #eee; outline-offset: 2px; }
+.standings-summary-title { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.standings-summary-title strong { font-size: 16px; color: #f0efec; }
+.standings-summary-title small, .standings-summary-numbers small { color: #aaa9a5; font-size: 12px; }
+.standings-summary-numbers { display: flex; align-items: center; gap: 16px; }
+.standings-summary-numbers > span { display: grid; text-align: center; gap: 2px; min-width: 38px; }
+.standings-summary-numbers b { font-size: 20px; line-height: 1.1; color: #f0efec; }
+.standings-toggle { color: #bbb; font-size: 22px; line-height: 1; }
+.dashboard-standings-source[open] .standings-toggle { transform: rotate(180deg); }
+.standings-detail { border-top: 1px solid #393937; padding: 12px 14px; }
+.standings-detail-meta { margin-bottom: 10px; flex-wrap: wrap; }
+.dashboard-standings .team-stats-linked { background: #303633; }
+@media (max-width: 720px) {
+  .direction-dashboard .dashboard-standings, .coach-dashboard .dashboard-standings { padding: 12px; }
   .standings-heading h2 { font-size: 19px; }
   .dashboard-standings-source > summary { gap: 8px; padding: 10px; flex-wrap: wrap; }
   .standings-summary-title { flex-basis: 110px; }
