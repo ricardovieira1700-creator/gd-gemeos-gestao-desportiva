@@ -46,6 +46,7 @@ const publicTypes = new Map([
   ["/sw.js", "text/javascript; charset=utf-8"],
   ["/icon.svg", "image/svg+xml"],
   ["/gd-gemeos-logo.png", "image/png"],
+  ...[32, 64, 180, 192, 512].map(size => [`/gd-app-icon-${size}.png`, "image/png"]),
 ]);
 
 const server = createServer(async (request, response) => {

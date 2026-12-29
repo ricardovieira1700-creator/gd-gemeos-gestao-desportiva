@@ -1,5 +1,5 @@
-const CACHE_NAME = "gd-gemeos-shell-v2";
-const APP_SHELL = ["/", "/assets/app.js", "/assets/app.css", "/manifest.webmanifest", "/icon.svg", "/gd-gemeos-logo.png"];
+const CACHE_NAME = "gd-gemeos-shell-v4";
+const APP_SHELL = ["/", "/assets/app.js", "/assets/app.css", "/manifest.webmanifest", "/icon.svg", "/gd-gemeos-logo.png", "/gd-app-icon-32.png", "/gd-app-icon-64.png", "/gd-app-icon-180.png", "/gd-app-icon-192.png", "/gd-app-icon-512.png"];
 const SHELL_PATHS = new Set(APP_SHELL);
 
 self.addEventListener("install", (event) => {
