@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import DashboardIcon from "./DashboardIcon";
+import DashboardStandings from "./DashboardStandings";
 import ClubPhotoGallery from "./ClubPhotoGallery";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUpcomingMatch } from "./domain/upcoming-matches";
@@ -83,6 +84,7 @@ export default function CoachDashboard({ client, name, teams, areas, onNavigate 
         <h1>Olá, {name.split(/\s+/)[0]}.</h1><p className="muted">O estado desportivo das tuas equipas num só lugar.</p></div>
       <button className="button button-secondary dashboard-refresh" disabled={loading} onClick={() => setRevision(v => v + 1)}><DashboardIcon name="refresh" /> Atualizar</button>
     </section>
+    {(allowed("matches") || allowed("evolution")) && <DashboardStandings client={client} teams={teams} revision={revision} />}
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <div className="center-inline"><span className="loader" /> A carregar painel…</div> : !teams.length ?
       <p className="muted">Ainda não tens equipas atribuídas. A direção pode associá-las à tua conta.</p> : <>
