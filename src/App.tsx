@@ -234,7 +234,7 @@ function SetupScreen() {
   return (
     <main className="setup-page">
       <div className="setup-card">
-        <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+        <div className="brand-mark"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div>
         <p className="eyebrow">GD Gémeos · Gestão desportiva</p>
         <h1>Preparar a ligação ao clube</h1>
         <p className="muted">
@@ -302,7 +302,7 @@ function ConnectedApp({ client }: { client: SupabaseClient<any> }) {
     return <main className="center-state"><span className="loader" />A carregar a sessão…</main>;
   }
   if (confirmActivation) return <main className="setup-page"><section className="login-card password-setup-card">
-    <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+    <div className="brand-mark"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div>
     <p className="eyebrow">Acesso individual · GD Gémeos</p>
     <h2>Confirmar ligação de acesso</h2>
     <p className="muted">Continua para validar a ligação e definir a tua palavra-passe.</p>
@@ -367,7 +367,7 @@ function LoginScreen({ client, callbackError = false }: { client: SupabaseClient
   return (
     <main className="login-page">
       <div className="login-brand">
-        <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+        <div className="brand-mark"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div>
         <p className="eyebrow">GD Gémeos · Gestão desportiva</p>
         <h1>As equipas, sempre à mão.</h1>
         <p>Treinos, presenças e jogos num só lugar.</p>
@@ -424,7 +424,7 @@ function PasswordSetupScreen({ client }: { client: SupabaseClient<any> }) {
   }
 
   return <main className="setup-page"><form className="login-card password-setup-card" onSubmit={(event) => void savePassword(event)}>
-    <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+    <div className="brand-mark"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div>
     <p className="eyebrow">Acesso individual · GD Gémeos</p>
     <h2>{saved ? "Acesso preparado" : "Define a tua palavra-passe"}</h2>
     {saved ? <><p className="muted">A palavra-passe foi guardada. Já podes entrar na área da tua função.</p><button type="button" className="button button-primary button-full" onClick={continueToApp}>Continuar</button></> : <>
@@ -575,7 +575,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     return (
       <main className="center-state">
         <div className="message-card">
-          <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+          <div className="brand-mark"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div>
           <h1>Configuração da conta</h1>
           <p>{error || "Não foi possível carregar o perfil."}</p>
           <button className="button button-secondary" onClick={() => void signOutAndClearOfflineData(client)}>
@@ -601,7 +601,7 @@ function SignedInApp({ client, session }: { client: SupabaseClient<any>; session
     return (
       <main className="center-state">
         <div className="message-card">
-          <div className="brand-mark"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+          <div className="brand-mark"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div>
           <h1>Sem equipa atribuída</h1>
           <p>A direção ainda não associou esta conta a uma equipa nesta época.</p>
           <button className="button button-secondary" onClick={() => void signOutAndClearOfflineData(client)}>
@@ -638,12 +638,12 @@ function StaffOnlyApp({ client, profile, mode }: {
   return (
     <div className="app-shell staff-only-shell">
       <aside className="sidebar">
-        <div className="brand-lockup"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><div><strong>GD Gémeos</strong><small>Gestão do clube</small></div></div>
+        <div className="brand-lockup"><div className="brand-mark brand-mark-small"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div><div><strong>GD Gémeos</strong><small>Gestão do clube</small></div></div>
         <nav className="side-nav" aria-label="Navegação principal"><span className="nav-item active"><span className="nav-icon">{mode === "fiscal" ? "▤" : "♧"}</span>{mode === "fiscal" ? "Auditoria financeira" : "Gestão administrativa"}</span></nav>
         <div className="sidebar-bottom"><span className="season-pill">{label}</span><div className="user-card"><div className="avatar">{initials(profile.full_name)}</div><div className="user-name"><strong>{profile.full_name}</strong><small>{label}</small></div><button className="icon-button" title="Terminar sessão" onClick={() => void signOutAndClearOfflineData(client)}>↗</button></div></div>
       </aside>
       <div className="main-column">
-        <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="topbar-actions">{mode === "secretary" && <BirthdayNotifications client={client} clubId={profile.club_id} />}<div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></div></header>
+        <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="topbar-actions">{mode === "secretary" && <BirthdayNotifications client={client} clubId={profile.club_id} />}<div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></div></header>
         <main className="page-content">
           {mode === "secretary" ? <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={() => undefined} accessMode="secretary" /> : <FiscalFinanceView client={client} clubId={profile.club_id} />}
         </main>
@@ -836,7 +836,7 @@ function ClubApp({
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand-lockup">
-          <div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div>
+          <div className="brand-mark brand-mark-small"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div>
           <div><strong>GD Gémeos</strong><small>Gestão da equipa</small></div>
         </div>
         <nav className="side-nav" aria-label="Navegação principal">
@@ -862,7 +862,7 @@ function ClubApp({
 
       <div className="main-column">
         <header className="topbar">
-          <div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image" src="/gd-gemeos-logo.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div>
+          <div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div>
           <div className="topbar-context">
             {profile.role === "admin" && tab === "home" ? <span>Visão global do clube</span> : teamSeasons.length > 1 ? (
               <SelectMenu label="Escolher equipa e época" value={teamSeason.id} onChange={onTeamSeasonChange}
