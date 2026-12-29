@@ -523,7 +523,7 @@ body::before {
 .topbar-context i { color: var(--lime); }
 .topbar-context select { border-color: #393939; border-radius: 6px; color: var(--ink); background: #171717; }
 .page-content { position: relative; }
-.eyebrow { color: #c7c7c7; font-family: "SFMono-Regular", Consolas, monospace; font-size: 9px; letter-spacing: .18em; }
+.eyebrow { color: #adada9; font-family: inherit; font-size: 12px; font-weight: 600; letter-spacing: .025em; text-transform: none; }
 .page-title-row h1 { color: #f5f5f5; font-size: clamp(32px, 3.5vw, 46px); letter-spacing: -.065em; }
 .welcome-row { position: relative; padding: 8px 0 24px; border-bottom: 1px solid #2c2c2c; }
 .welcome-row::after { position: absolute; bottom: -1px; left: 0; width: 76px; height: 2px; background: var(--lime); content: ""; }
@@ -699,7 +699,7 @@ html { scroll-behavior: smooth; }
     box-shadow .24s ease, background-color .24s ease;
 }
 
-.stat-card:hover, .next-event-panel:hover, .quick-actions-panel:hover, .event-button:hover:not(:disabled) {
+.event-button:hover:not(:disabled) {
   transform: translateY(-3px);
   border-color: rgba(199, 199, 199, .62);
   box-shadow: 0 18px 42px rgba(0, 0, 0, .32), 0 0 0 1px rgba(199, 199, 199, .07);
@@ -717,19 +717,10 @@ html { scroll-behavior: smooth; }
 .upcoming-item:hover .event-arrow { transform: translateX(3px); color: var(--lime); }
 .brand-mark:hover { transform: rotate(-3deg) scale(1.04); box-shadow: inset 0 -3px 0 rgba(199, 199, 199, .75), 0 0 22px rgba(199, 199, 199, .13); }
 .status-dot.online { background: #c7c7c7; box-shadow: 0 0 0 3px rgba(199, 199, 199, .12); }
-.status-dot.online { animation: accent-breathe 2.8s ease-in-out infinite; }
+.status-dot.online { animation: none; }
 .welcome-row::after { transform: scaleX(0); transform-origin: left center; animation: underline-in .55s .12s cubic-bezier(.2,.8,.2,1) forwards; }
 
-.page-stack > * { animation: page-enter .44s cubic-bezier(.2,.75,.25,1) both; }
-.page-stack > :nth-child(1) { animation-delay: .025s; }
-.page-stack > :nth-child(2) { animation-delay: .085s; }
-.page-stack > :nth-child(3) { animation-delay: .145s; }
-.page-stack > :nth-child(4) { animation-delay: .205s; }
-.page-stack > :nth-child(n+5) { animation-delay: .245s; }
-.stats-grid .stat-card { animation: page-enter .48s cubic-bezier(.2,.75,.25,1) both; }
-.stats-grid .stat-card:nth-child(1) { animation-delay: .09s; }
-.stats-grid .stat-card:nth-child(2) { animation-delay: .16s; }
-.stats-grid .stat-card:nth-child(3) { animation-delay: .23s; }
+/* Pages and their figures are immediately readable when navigating. */
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -1052,6 +1043,8 @@ html { scroll-behavior: smooth; }
   text-transform: uppercase;
 }
 
+.eyebrow { font-family: inherit; font-weight: 600; letter-spacing: .025em; text-transform: none; }
+
 .team-badge, .season-pill, .count-pill, .roster-status, .status-scheduled,
 .status-live, .status-finished, .member-inactive-pill, .season-open-pill {
   border-radius: 2px;
@@ -1059,15 +1052,11 @@ html { scroll-behavior: smooth; }
 
 .panel, .stat-card {
   border-radius: 3px;
-  background-image:
-    repeating-linear-gradient(135deg, rgba(255,255,255,.018) 0 1px, transparent 1px 10px),
-    linear-gradient(145deg, #171717, #101010 72%);
+  background-image: none;
 }
 
 .stat-card:first-child {
-  background-image:
-    repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 1px, transparent 1px 9px),
-    linear-gradient(145deg, #1a1a1a, #101010 72%);
+  background-image: none;
 }
 
 .stat-card > strong, .date-block strong, .score-center strong {
@@ -1375,7 +1364,7 @@ html { scroll-behavior: smooth; }
 .ops-tabs button.selected { border-color: #444; color: #fff; background: #242424; }
 .ops-tabs button span { display: grid; min-width: 18px; height: 18px; place-items: center; border-radius: 50%; color: #111; background: #f0f0f0; font-size: 8px; }
 .ops-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
-.ops-summary-card { display: grid; min-height: 105px; align-content: space-between; gap: 10px; padding: 14px; border: 1px solid #303030; color: inherit; background: repeating-linear-gradient(135deg, #151515 0, #151515 9px, #181818 9px, #181818 11px); text-align: left; }
+.ops-summary-card { display: grid; min-height: 105px; align-content: space-between; gap: 10px; padding: 14px; border: 1px solid #303030; color: inherit; background: #191919; text-align: left; }
 .ops-summary-card small, .ops-summary-card span { color: #999; font-size: 9px; }
 .ops-summary-card.clickable { width: 100%; cursor: pointer; font-family: inherit; }
 .ops-summary-card strong { color: #f5f5f5; font-family: Impact, "Arial Narrow", sans-serif; font-size: 24px; font-weight: 500; letter-spacing: .02em; }
@@ -1719,6 +1708,20 @@ select option { color: #eee; background: #1b1b1b; }
 }
 .marketing-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
 .marketing-preview canvas { display: block; width: 100%; max-height: 72vh; object-fit: contain; background: #101010; border-radius: 8px; }
+.topbar-actions { display: flex; align-items: center; gap: 14px; }
+.birthday-bell { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #444; border-radius: 8px; color: #eee; background: #202020; cursor: pointer; }
+.birthday-count { position: absolute; top: -5px; right: -5px; min-width: 18px; padding: 2px 4px; border-radius: 12px; background: #eee; color: #171717; font-size: 11px; font-weight: 700; }
+.birthday-toast { position: fixed; z-index: 65; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; max-width: min(440px, calc(100vw - 32px)); padding: 10px 12px; border: 1px solid #555; border-radius: 9px; background: #252525; box-shadow: 0 8px 24px #0008; }
+.birthday-toast button { color: #eee; background: none; border: 0; padding: 6px; cursor: pointer; text-align: left; }
+.birthday-toast strong { text-decoration: underline; }
+.birthday-dialog { width: min(440px, calc(100vw - 32px)); padding: 22px; color: #eee; background: #1c1c1c; border: 1px solid #484848; border-radius: 12px; }
+.birthday-dialog::backdrop { background: #000a; }
+.birthday-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.birthday-dialog h2 { font-size: 20px; margin: 0; }
+.birthday-dialog ul { list-style: none; padding: 0; margin: 16px 0 0; }
+.birthday-dialog li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #393939; }
+.birthday-dialog li span { color: #bbb; }
+@media (max-width: 800px) { .birthday-toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }
 .marketing-options { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .marketing-options label { display: flex; align-items: center; gap: 6px; }
 .marketing-options input, .marketing-view .form-grid input[type="checkbox"] { width: auto; min-height: auto; }
@@ -2199,7 +2202,7 @@ body::before { background: #d7d6d1; height: 2px; }
   font-size: clamp(38px, 4.8vw, 68px); line-height: 1.02; color: #f3f2ee;
 }
 .direction-dashboard .eyebrow, .coach-dashboard .eyebrow {
-  font-family: "SFMono-Regular", Consolas, monospace; color: #a7a7a2; font-size: 10px; letter-spacing: .13em;
+  font-family: inherit; color: #a7a7a2; font-size: 12px; letter-spacing: .025em;
 }
 .direction-dashboard .welcome-row .muted, .coach-dashboard .welcome-row .muted { color: #adada9; font-size: 15px; }
 .direction-dashboard .stat-card, .coach-dashboard .stat-card,
@@ -2477,27 +2480,57 @@ body::before { background: #d7d6d1; height: 2px; }
   .direction-dashboard .stats-grid .stat-card { min-height: 90px; }
 }
 
-.topbar-actions { display: flex; align-items: center; gap: 14px; }
-.birthday-bell { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #444; border-radius: 8px; color: #eee; background: #202020; cursor: pointer; }
-.birthday-count { position: absolute; top: -5px; right: -5px; min-width: 18px; padding: 2px 4px; border-radius: 12px; background: #eee; color: #171717; font-size: 11px; font-weight: 700; }
-.birthday-toast { position: fixed; z-index: 65; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; max-width: min(440px, calc(100vw - 32px)); padding: 10px 12px; border: 1px solid #555; border-radius: 9px; background: #252525; box-shadow: 0 8px 24px #0008; }
-.birthday-toast button { color: #eee; background: none; border: 0; padding: 6px; cursor: pointer; text-align: left; }
-.birthday-toast strong { text-decoration: underline; }
-.birthday-dialog { width: min(440px, calc(100vw - 32px)); padding: 22px; color: #eee; background: #1c1c1c; border: 1px solid #484848; border-radius: 12px; }
-.birthday-dialog::backdrop { background: #000a; }
-.birthday-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.birthday-dialog h2 { font-size: 20px; margin: 0; }
-.birthday-dialog ul { list-style: none; padding: 0; margin: 16px 0 0; }
-.birthday-dialog li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #393939; }
-.birthday-dialog li span { color: #bbb; }
-@media (max-width: 800px) { .birthday-toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }
-
-/* Allow club navigation to wrap beside the desktop sidebar on tablets. */
-@media (min-width: 721px) and (max-width: 1050px) {
-  .page-content .page-stack { grid-template-columns: minmax(0, 1fr); min-width: 0; }
-  .club-tabs { width: 100%; }
-  .club-tabs button { white-space: normal; min-width: 0; }
+/* A compact club summary, with the agenda and alerts given more space. */
+.direction-dashboard .direction-stats {
+  gap: 0; border-top: 1px solid #393937; border-bottom: 1px solid #393937;
 }
+.direction-dashboard .direction-stats .stat-card {
+  min-height: 0; padding: 16px 20px; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none;
+}
+.direction-dashboard .direction-stats .stat-card + .stat-card { border-left: 1px solid #393937; }
+.direction-dashboard .direction-stats .stat-card > strong { margin: 5px 0; }
+.direction-dashboard .direction-stats .dashboard-icon { width: 25px; height: 25px; border: 0; background: transparent; }
+.direction-dashboard .direction-stats .dashboard-icon svg { width: 18px; height: 18px; }
+.panel-heading h2, .roster-toolbar h2, .agenda-toolbar h2,
+.direction-dashboard .panel-heading h2, .coach-dashboard .panel-heading h2 {
+  font-family: inherit; font-size: 20px; font-weight: 700; letter-spacing: -.025em; text-transform: none;
+}
+.panel, .stat-card { background-image: none; }
+.direction-dashboard .dashboard-agenda { border-top: 2px solid #aaa9a5; }
+.match-hero { background: #171717; border-top: 2px solid #777773; }
+.login-page { justify-content: center; background: #101010; }
+@media (max-width: 720px) {
+  .direction-dashboard .direction-stats { grid-template-columns: minmax(0, 1fr); }
+  .direction-dashboard .direction-stats .stat-card { padding: 10px 0; }
+  .direction-dashboard .direction-stats .stat-card + .stat-card { border-left: 0; border-top: 1px solid #393937; }
+  .direction-dashboard .direction-stats .stat-card > strong { display: block; margin: 3px 0; }
+}
+
+/* Family portal */
+.portal-shell { max-width: 1050px; margin: 0 auto; padding: 24px; }
+.portal-header,.portal-list-row,.portal-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.portal-header,.portal-list-row { justify-content:space-between; }
+.portal-event,.portal-management .form-panel { padding:24px; }
+.portal-management { margin-top:32px; }
+.portal-management label,.portal-shell>label { display:grid; gap:8px; }
+.portal-management .portal-check { display:flex; align-items:center; gap:10px; }
+.portal-check input { width:auto; }
+.portal-list-row { padding:14px 0; border-top:1px solid var(--border, #363636); }
+.portal-list-row small { display:block; }
+.portal-nav { flex-wrap:wrap; }
+@media(max-width:600px) {
+  .portal-shell { padding:12px; }
+  .portal-event,.portal-management .form-panel { padding:16px; }
+  .portal-actions .button { flex:1 1 auto; }
+}
+
+/* Keep the coaching and scouting forms clear at narrow widths. */
+.coach-brief, .scouting-panel { padding: clamp(16px, 2vw, 24px); min-width: 0; }
+.coach-brief label { display: grid; gap: .4rem; }
+.production-check { padding: clamp(16px, 2vw, 24px); }
+.production-check h3 { margin-top: 24px; }
+.production-check li { margin-block: 8px; overflow-wrap: anywhere; }
 
 /* Club app mark in the navigation and access screens. */
 .brand-mark:has(.app-brand-icon) {
@@ -2538,3 +2571,34 @@ body::before { background: #d7d6d1; height: 2px; }
 .dashboard-standings .evolution-table { width: 100%; }
 .dashboard-standings .team-stats-linked { background: #303633; font-weight: 700; }
 .dashboard-standings-source .panel-heading { margin-bottom: 12px; }
+
+.dashboard-standings { padding: 18px 22px; }
+.standings-heading, .standings-detail-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.standings-heading { margin-bottom: 12px; }
+.standings-heading h2 { margin: 0; font-size: 22px; }
+.standings-heading > span, .standings-detail-meta { color: #aaa9a5; font-size: 12px; }
+.dashboard-standings-source + .dashboard-standings-source { margin-top: 8px; padding-top: 0; border-top: 0; }
+.dashboard-standings-source { border: 1px solid #393937; border-radius: 6px; background: #1b1c1c; }
+.dashboard-standings-source > summary { display: flex; align-items: center; gap: 16px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.dashboard-standings-source > summary::-webkit-details-marker { display: none; }
+.dashboard-standings-source > summary:focus-visible { outline: 2px solid #eee; outline-offset: 2px; }
+.standings-summary-title { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.standings-summary-title strong { font-size: 16px; color: #f0efec; }
+.standings-summary-title small, .standings-summary-numbers small { color: #aaa9a5; font-size: 12px; }
+.standings-summary-numbers { display: flex; align-items: center; gap: 16px; }
+.standings-summary-numbers > span { display: grid; text-align: center; gap: 2px; min-width: 38px; }
+.standings-summary-numbers b { font-size: 20px; line-height: 1.1; color: #f0efec; }
+.standings-toggle { color: #bbb; font-size: 22px; line-height: 1; }
+.dashboard-standings-source[open] .standings-toggle { transform: rotate(180deg); }
+.standings-detail { border-top: 1px solid #393937; padding: 12px 14px; }
+.standings-detail-meta { margin-bottom: 10px; flex-wrap: wrap; }
+.dashboard-standings .team-stats-linked { background: #303633; }
+@media (max-width: 720px) {
+  .direction-dashboard .dashboard-standings, .coach-dashboard .dashboard-standings { padding: 12px; }
+  .standings-heading h2 { font-size: 19px; }
+  .dashboard-standings-source > summary { gap: 8px; padding: 10px; flex-wrap: wrap; }
+  .standings-summary-title { flex-basis: 110px; }
+  .standings-summary-numbers { gap: 8px; }
+  .standings-summary-numbers b { font-size: 17px; }
+  .standings-detail { padding: 8px; }
+}
