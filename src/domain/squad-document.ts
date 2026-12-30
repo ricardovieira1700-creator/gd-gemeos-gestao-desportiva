@@ -6,9 +6,9 @@ export function makeSquadPdf(data: SquadDocument): Uint8Array {
   pdf.section("Informações do jogo");
   data.details.forEach(detail => pdf.paragraph(detail, 11));
   pdf.section("Atletas convocados · " + data.players.length);
-  const columns = [{ label: "N.º", width: 52 }, { label: "Atleta", width: 323 }, { label: "Função", width: 140 }];
+  const columns = [{ label: "N.º", width: 52 }, { label: "Atleta", width: 463 }];
   pdf.tableHeader(columns);
-  data.players.forEach((player, index) => pdf.tableRow([player.number, player.name, player.role], columns.map(c => c.width), index, columns));
+  data.players.forEach((player, index) => pdf.tableRow([player.number, player.name], columns.map(c => c.width), index, columns));
   return pdf.finish();
 }
 export function downloadSquadPdf(data: SquadDocument) {
@@ -32,8 +32,8 @@ export function printSquadDocument(data: SquadDocument) {
   add("p", "Grupo Desportivo de Gémeos"); add("h1", "Convocatória · " + data.title);
   data.details.forEach(detail => add("p", detail));
   const table = add("table", ""); const header = add("tr", "", table);
-  ["N.º", "Atleta", "Função"].forEach(t => add("th", t, header));
-  data.players.forEach(p => { const row = add("tr", "", table); [p.number, p.name, p.role].forEach(t => add("td", t, row)); });
+  ["N.º", "Atleta"].forEach(t => add("th", t, header));
+  data.players.forEach(p => { const row = add("tr", "", table); [p.number, p.name].forEach(t => add("td", t, row)); });
   const cleanup = () => frame.remove();
   win.addEventListener("afterprint", cleanup, { once: true });
   try { win.focus(); win.print(); }
@@ -41,3 +41,4 @@ export function printSquadDocument(data: SquadDocument) {
   window.setTimeout(cleanup, 120000);
   return true;
 }
+
