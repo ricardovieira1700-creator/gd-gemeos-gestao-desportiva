@@ -635,6 +635,7 @@ function StaffOnlyApp({ client, profile, mode }: {
   mode: "secretary" | "fiscal";
 }) {
   const label = staffRoleLabel(mode);
+  const [notificationSection, setNotificationSection] = useState<"socios" | "quotas" | undefined>();
   return (
     <div className="app-shell staff-only-shell">
       <aside className="sidebar">
@@ -643,9 +644,10 @@ function StaffOnlyApp({ client, profile, mode }: {
         <div className="sidebar-bottom"><span className="season-pill">{label}</span><div className="user-card"><div className="avatar">{initials(profile.full_name)}</div><div className="user-name"><strong>{profile.full_name}</strong><small>{label}</small></div><button className="icon-button" title="Terminar sessão" onClick={() => void signOutAndClearOfflineData(client)}>↗</button></div></div>
       </aside>
       <div className="main-column">
-        <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="topbar-actions">{mode === "secretary" && <BirthdayNotifications client={client} clubId={profile.club_id} />}<div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></div></header>
+        <header className="topbar"><div className="mobile-brand"><div className="brand-mark brand-mark-small"><img className="brand-logo-image app-brand-icon" src="/gd-app-icon-192.png" alt="Grupo Desportivo de Gémeos" /></div><strong>GD Gémeos</strong></div><div className="topbar-context">{label}</div><div className="topbar-actions"><BirthdayNotifications client={client} clubId={profile.club_id} userId={profile.id}
+          onOpen={mode === "secretary" ? (_destination, _teamId, sourceId) => setNotificationSection(sourceId ? "quotas" : "socios") : undefined} /><div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div></div></header>
         <main className="page-content">
-          {mode === "secretary" ? <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={() => undefined} accessMode="secretary" /> : <FiscalFinanceView client={client} clubId={profile.club_id} />}
+          {mode === "secretary" ? <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={[]} onTeamSeasonCreated={() => undefined} accessMode="secretary" notificationSection={notificationSection} onNotificationSectionOpened={() => setNotificationSection(undefined)} /> : <FiscalFinanceView client={client} clubId={profile.club_id} />}
         </main>
       </div>
       <nav className="bottom-nav" aria-label="Navegação principal"><span className="bottom-nav-item active"><span>{mode === "fiscal" ? "▤" : "♧"}</span><small>{mode === "fiscal" ? "Finanças" : "Gestão"}</small></span></nav>
@@ -720,6 +722,7 @@ function ClubApp({
 }) {
   const [tab, setTab] = useState<TabId>(() => new URLSearchParams(window.location.search).has("canva") && profile.role === "admin" ? "marketing" : "home");
   const [clubDeadlinesRequest, setClubDeadlinesRequest] = useState(false);
+  const [notificationSection, setNotificationSection] = useState<"socios" | "quotas" | undefined>();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -872,7 +875,18 @@ function ClubApp({
             )}
           </div>
           <div className="topbar-actions">
-            {profile.role === "admin" && <BirthdayNotifications client={client} clubId={profile.club_id} />}
+            <BirthdayNotifications client={client} clubId={profile.club_id} userId={profile.id}
+              onOpen={(destination, teamId, sourceId) => {
+                if (teamId && teamId !== teamSeason.id) onTeamSeasonChange(teamId);
+                if (destination === "deadlines" && profile.role === "admin") { setClubDeadlinesRequest(true); setTab("clube"); return; }
+                if (destination === "club" && profile.role === "admin") { setNotificationSection(sourceId ? "quotas" : "socios"); setTab("clube"); return; }
+                const target = ({ roster: "plantel", training: "treinos", matches: "jogos" } as const)[destination as "roster" | "training" | "matches"];
+                if (!target || !visibleTabs.some(item => item.id === target)) return;
+                if (sourceId && destination === "roster") setRosterRequest(sourceId);
+                if (sourceId && destination === "training") setTrainingRequest({ sessionId: sourceId, action: "confirmations" });
+                if (sourceId && destination === "matches") setMatchRequest(sourceId);
+                setTab(target);
+              }} />
             <div className="connection-status"><span className={navigator.onLine ? "status-dot online" : "status-dot offline"} />{navigator.onLine ? "Ligado" : "Sem ligação"}</div>
           </div>
         </header>
@@ -1001,7 +1015,7 @@ function ClubApp({
                 />
               )}
               {tab === "clube" && profile.role === "admin" && (
-                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} onTeamSeasonDeleted={onTeamSeasonDeleted} accessMode="admin" openDeadlines={clubDeadlinesRequest} onDeadlinesOpened={() => setClubDeadlinesRequest(false)} />
+                <ClubManagementView client={client} clubId={profile.club_id} profileId={profile.id} teamSeasons={teamSeasons} onTeamSeasonCreated={onTeamSeasonCreated} onTeamSeasonDeleted={onTeamSeasonDeleted} accessMode="admin" notificationSection={notificationSection} onNotificationSectionOpened={() => setNotificationSection(undefined)} openDeadlines={clubDeadlinesRequest} onDeadlinesOpened={() => setClubDeadlinesRequest(false)} />
               )}
               {tab === "marketing" && profile.role === "admin" && <MarketingView client={client} clubId={profile.club_id} profileId={profile.id} teams={teamSeasons} />}
               {tab === "staff" && profile.role === "admin" && (
@@ -2129,8 +2143,8 @@ function SquadPrintPreview({ document: squad, onClose }: { document: SquadDocume
       <header className="squad-paper-header"><img src="/gd-gemeos-logo.png" alt="" /><div><p>Grupo Desportivo de Gémeos</p><h1>Convocatória</h1><span>{squad.title}</span></div></header>
       <section className="squad-paper-details"><h2>Informações do jogo</h2>{squad.details.map((detail, i) => <p key={i}>{detail}</p>)}</section>
       <h2>Atletas convocados · {squad.players.length}</h2>
-      <table><thead><tr><th>N.º</th><th>Atleta</th><th>Função</th></tr></thead>
-        <tbody>{squad.players.map((player, i) => <tr key={i}><td>{player.number}</td><td>{player.name}</td><td>{player.role}</td></tr>)}</tbody>
+      <table><thead><tr><th>N.º</th><th>Atleta</th></tr></thead>
+        <tbody>{squad.players.map((player, i) => <tr key={i}><td>{player.number}</td><td>{player.name}</td></tr>)}</tbody>
       </table>
     </article>
   </div>, window.document.body);
@@ -2464,7 +2478,7 @@ function MatchDetail({
       result = await client.from("match_squad").delete().eq("match_id", match.id).eq("registration_id", registrationId);
     } else {
       result = await client.from("match_squad").upsert(
-        { match_id: match.id, registration_id: registrationId, squad_role: role, is_captain: squad.find((item) => item.registration_id === registrationId)?.is_captain ?? false },
+        { match_id: match.id, registration_id: registrationId, squad_role: role, is_captain: role === "starter" && (squad.find((item) => item.registration_id === registrationId)?.is_captain ?? false) },
         { onConflict: "match_id,registration_id" },
       );
     }
@@ -2533,19 +2547,16 @@ function MatchDetail({
         ...(match.meeting_point ? ["Ponto de encontro: " + match.meeting_point] : []),
         ...(match.equipment_note ? ["Equipamento: " + match.equipment_note] : []),
       ],
-      players: squad.slice().sort((a,b) => ({ starter: 0, substitute: 1, called_up: 2 }[a.squad_role] - { starter: 0, substitute: 1, called_up: 2 }[b.squad_role])).map(entry => {
-        const player = registrations.find(item => item.id === entry.registration_id);
-        return { number: String(player?.shirt_number ?? "—"), name: (player?.athlete?.full_name ?? "Atleta") + (entry.is_captain ? " (Cap.)" : ""), role: entry.squad_role === "starter" ? "Titular" : entry.squad_role === "substitute" ? "Suplente" : "Convocado" };
-      }),
+      players: registrations.filter(player => squad.some(entry => entry.registration_id === player.id))
+        .sort((a,b) => (a.shirt_number ?? 999) - (b.shirt_number ?? 999) || (a.athlete?.full_name ?? "").localeCompare(b.athlete?.full_name ?? "", "pt-PT"))
+        .map(player => ({ number: String(player.shirt_number ?? "—"), name: player.athlete?.full_name ?? "Atleta", role: "Convocado" })),
     };
   }
   async function copySquadToWhatsApp() {
     const selected = registrations
       .filter((player) => squad.some((item) => item.registration_id === player.id))
-      .sort((a, b) => {
-        const order = { starter: 0, substitute: 1, called_up: 2 };
-        return order[squad.find((item) => item.registration_id === a.id)!.squad_role] - order[squad.find((item) => item.registration_id === b.id)!.squad_role];
-      });
+      .sort((a, b) => (a.shirt_number ?? 999) - (b.shirt_number ?? 999)
+        || (a.athlete?.full_name ?? "").localeCompare(b.athlete?.full_name ?? "", "pt-PT"));
     if (selected.length === 0) {
       setNotice("Seleciona pelo menos um atleta para copiar a convocatória.");
       return;
@@ -2560,11 +2571,7 @@ function MatchDetail({
       match.venue ? `🏟️ Local: ${match.venue}` : "",
       match.equipment_note ? `🎒 Equipamento: ${match.equipment_note}` : "",
       "",
-      ...selected.map((player) => {
-        const role = squad.find((item) => item.registration_id === player.id)?.squad_role;
-        const suffix = role === "starter" ? " · Titular" : role === "substitute" ? " · Suplente" : " · Convocado";
-        return `${player.shirt_number ? `#${player.shirt_number} ` : ""}${player.athlete?.full_name ?? "Atleta"}${suffix}`;
-      }),
+      ...selected.map(player => `${player.shirt_number ? `#${player.shirt_number} ` : ""}${player.athlete?.full_name ?? "Atleta"}`),
     ].filter(Boolean).join("\n");
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(lines);
@@ -2697,48 +2704,62 @@ function MatchDetail({
       </section>
 
       <section className="panel match-squad-panel">
-        <div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Convocatória e onze</h2></div><span className="count-pill">{squad.length} convocados</span></div>
-        <div className="squad-tools"><p className="privacy-hint">Atletas lesionados ou indisponíveis ficam fora da seleção.</p><div className="squad-print-actions"><button className="button button-secondary button-small" type="button" onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => setPrintPreview(true)}>Imprimir convocatória</button><button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button></div></div>
+        <div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Convocatória</h2></div><span className="count-pill">{squad.length} convocados</span></div>
+        <p className="privacy-hint">Escolhe os atletas a convocar. A lista partilhada não identifica titulares, suplentes ou capitão.</p>
+        <div className="squad-tools"><div className="squad-print-actions">
+          <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button>
+          <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => setPrintPreview(true)}>Imprimir convocatória</button>
+          <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button>
+        </div></div>
         {printPreview && <SquadPrintPreview document={squadDocument()} onClose={() => setPrintPreview(false)} />}
-
-        {registrations.length === 0 ? <EmptyState title="Plantel vazio" detail="Adiciona atletas antes de preparar a convocatória." /> : (
-          <div className="squad-builder">
-            <div className="squad-summary">
-              {([["starter", "Titulares"], ["substitute", "Suplentes"], ["called_up", "Outros convocados"]] as const).map(([role, label]) =>
-                <div key={role}><strong>{squad.filter(item => item.squad_role === role).length}{role === "starter" ? "/11" : ""}</strong><small>{label}</small></div>)}
+        {registrations.length === 0 ? <EmptyState title="Plantel vazio" detail="Adiciona atletas antes de preparar a convocatória." /> : <div className="squad-builder">
+          <div className="squad-builder-tools">
+            <label>Pesquisar jogador<input type="search" placeholder="Nome ou número" value={squadSearch} onChange={event => setSquadSearch(event.target.value)} /></label>
+            <div className="squad-filter" aria-label="Filtrar jogadores">
+              {([["all", "Todos"], ["selected", "Convocados"], ["available", "Por convocar"]] as const).map(([key,label]) =>
+                <button type="button" key={key} aria-pressed={squadFilter === key} onClick={() => setSquadFilter(key)}>{label}</button>)}
             </div>
-            <div className="squad-builder-tools">
-              <label>Pesquisar jogador<input type="search" placeholder="Nome ou número" value={squadSearch} onChange={event => setSquadSearch(event.target.value)} /></label>
-              <div className="squad-filter" aria-label="Filtrar jogadores">
-                {([["all", "Todos"], ["selected", "Convocados"], ["available", "Por convocar"]] as const).map(([key, label]) =>
-                  <button type="button" key={key} aria-pressed={squadFilter === key} onClick={() => setSquadFilter(key)}>{label}</button>)}
-              </div>
-            </div>
-            <button type="button" className="button button-secondary" disabled={busy || squadFilter === "selected"} onClick={() => void callVisiblePlayers()}>Convocar disponíveis apresentados</button>
-            <div className="squad-list">
+          </div>
+          <button type="button" className="button button-secondary" disabled={busy || squadFilter === "selected"} onClick={() => void callVisiblePlayers()}>Convocar disponíveis apresentados</button>
+          <div className="squad-list">
             {registrations.filter(player => {
               const selected = squad.some(item => item.registration_id === player.id);
               const query = squadSearch.trim().toLocaleLowerCase("pt-PT");
               return (squadFilter === "all" || (squadFilter === "selected" ? selected : !selected))
                 && (!query || ((player.athlete?.full_name ?? "") + " " + (player.shirt_number ?? "")).toLocaleLowerCase("pt-PT").includes(query));
-            }).map((player) => {
-              const entry = squad.find((item) => item.registration_id === player.id);
-              const isSelectable = !player.injured && player.availability?.status !== "unavailable";
+            }).map(player => {
+              const entry = squad.find(item => item.registration_id === player.id);
+              const selectable = !player.injured && player.availability?.status !== "unavailable";
               return <div className="squad-builder-row" key={player.id}>
                 <span className="shirt-number">{player.shirt_number ?? "—"}</span>
-                <span className="squad-player-name"><strong>{player.athlete?.full_name ?? "Atleta"}</strong>
-                  <small>{!isSelectable ? "Lesionado / indisponível" : player.position || "Posição por definir"}{entry ? " · " + formatPlayedMinutes(minutesByPlayer[player.id] ?? 0).minutes + "′" : ""}</small></span>
-                <div className="squad-role-buttons" role="group" aria-label={"Convocatória de " + player.athlete?.full_name}>
-                  {([["starter", "Titular"], ["substitute", "Suplente"], ["called_up", "Convocar"]] as const).map(([role, label]) =>
-                    <button type="button" key={role} aria-pressed={entry?.squad_role === role} disabled={busy || (!isSelectable && !entry)}
-                      onClick={() => void updateSquad(player.id, entry?.squad_role === role ? "" : role)}>{label}</button>)}
-                </div>
-                {entry && <label className="captain-check"><input type="checkbox" checked={entry.is_captain} onChange={event => void toggleCaptain(player.id, event.target.checked)} /> Capitão</label>}
+                <span className="squad-player-name"><strong>{player.athlete?.full_name ?? "Atleta"}</strong><small>{!selectable ? "Lesionado / indisponível" : player.position || "Posição por definir"}</small></span>
+                <button type="button" className="button button-secondary button-small" aria-pressed={!!entry} disabled={busy || (!selectable && !entry)}
+                  onClick={() => void updateSquad(player.id, entry ? "" : "called_up")}>{entry ? "Retirar" : "Convocar"}</button>
               </div>;
             })}
-            </div>
           </div>
-        )}
+        </div>}
+      </section>
+      <section className="panel match-squad-panel internal-lineup">
+        <div className="panel-heading"><div><p className="eyebrow">Só equipa técnica</p><h2>Onze inicial</h2></div>
+          <span className="count-pill">{squad.filter(p => p.squad_role === "starter").length}/11 titulares</span></div>
+        <p className="privacy-hint">Define aqui titulares, suplentes e capitão. Estas escolhas ficam fora da convocatória partilhada.</p>
+        {!squad.length && <p className="muted">Convoca primeiro os atletas.</p>}
+        <div className="squad-list">{registrations.filter(player => squad.some(entry => entry.registration_id === player.id)).map(player => {
+          const entry = squad.find(item => item.registration_id === player.id)!;
+          return <div className="squad-builder-row" key={player.id}>
+            <span className="shirt-number">{player.shirt_number ?? "—"}</span>
+            <span className="squad-player-name"><strong>{player.athlete?.full_name ?? "Atleta"}</strong><small>{entry.squad_role === "starter" ? "Titular" : entry.squad_role === "substitute" ? "Suplente" : "Por definir"} · {formatPlayedMinutes(minutesByPlayer[player.id] ?? 0).minutes}′</small></span>
+            <div className="squad-role-buttons" role="group" aria-label={"Função de " + player.athlete?.full_name}>
+              {([["starter","Titular"],["substitute","Suplente"],["called_up","Por definir"]] as const).map(([role,label]) =>
+                <button type="button" key={role} aria-pressed={entry.squad_role === role}
+                  disabled={busy || (role === "starter" && entry.squad_role !== "starter" && squad.filter(p => p.squad_role === "starter").length >= 11)}
+                  onClick={() => void updateSquad(player.id, role)}>{label}</button>)}
+            </div>
+            {entry.squad_role === "starter" && <label className="captain-check"><input type="checkbox" checked={entry.is_captain} disabled={busy}
+              onChange={event => void toggleCaptain(player.id, event.target.checked)} /> Capitão</label>}
+          </div>;
+        })}</div>
       </section>
 
       {localStatus === "finished" && (
@@ -2980,4 +3001,5 @@ function eventIcon(type: OfflineMatchEvent["eventType"]) {
   };
   return icons[type];
 }
+
 
