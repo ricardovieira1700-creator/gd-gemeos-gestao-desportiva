@@ -36,15 +36,20 @@ const paymentMethods = [
   { value: "mbway", label: "MB WAY" }, { value: "other", label: "Outro" },
 ];
 
-export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated, onTeamSeasonDeleted, accessMode = "admin", openDeadlines = false, onDeadlinesOpened }: {
+export default function ClubManagementView({ client, clubId, profileId, teamSeasons, onTeamSeasonCreated, onTeamSeasonDeleted, accessMode = "admin", openDeadlines = false, notificationSection, onNotificationSectionOpened, onDeadlinesOpened }: {
   client: SupabaseClient<any>; clubId: string; profileId: string; teamSeasons: EvolutionTeamSeason[];
   onTeamSeasonCreated: (teamSeason: EvolutionTeamSeason) => void;
   onTeamSeasonDeleted?: (teamId: string) => void;
   accessMode?: "admin" | "secretary";
   openDeadlines?: boolean;
+  notificationSection?: "socios" | "quotas";
+  onNotificationSectionOpened?: () => void;
   onDeadlinesOpened?: () => void;
 }) {
   const [section, setSection] = useState<"equipas" | "socios" | "quotas" | "formacao" | "pagamentos" | "comunicacao" | "whatsapp" | "operacoes" | "verificacao">(openDeadlines && accessMode === "admin" ? "operacoes" : accessMode === "secretary" ? "socios" : "equipas");
+  useEffect(() => {
+    if (notificationSection) { setSection(notificationSection); onNotificationSectionOpened?.(); }
+  }, [notificationSection, onNotificationSectionOpened]);
   const [whatsappMode, setWhatsappMode] = useState<"business" | "web">("business");
   const [showDeadlines, setShowDeadlines] = useState(openDeadlines);
   useEffect(() => {
@@ -703,3 +708,4 @@ function shareCommunication(item: Communication, setMessage: (value: string) => 
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   setMessage("Mensagem preparada no WhatsApp. Escolhe o grupo ou destinatários e confirma antes de enviar.");
 }
+

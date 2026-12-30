@@ -365,6 +365,40 @@ export default function EvolutionView({
 }
 
 function StatisticsSection({ stats, players, matchesPlayed }: { stats: ReturnType<typeof calculateSeasonStatistics>; players: Player[]; matchesPlayed: number }) {
+  type Row = ReturnType<typeof calculateSeasonStatistics>["players"][number];
+  const metrics = [
+    ["name", "Nome"], ["goals", "Golos"], ["assists", "Assistências"], ["minutes", "Minutos"],
+    ["starts", "Titularidades"], ["appearances", "Jogos"], ["yellow", "Cartões amarelos"],
+    ["red", "Cartões vermelhos"], ["technical", "Média técnica"], ["tactical", "Média tática"],
+    ["attendance", "Assiduidade"],
+  ] as const;
+  type Metric = typeof metrics[number][0];
+  const [sortBy, setSortBy] = useState<Metric>("name");
+  const [order, setOrder] = useState<"asc" | "desc">("asc");
+  const [search, setSearch] = useState("");
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-PT");
+  function value(row: Row, metric: Exclude<Metric, "name">): number | null {
+    switch (metric) {
+      case "goals": return row.goals;
+      case "assists": return row.assists;
+      case "minutes": return row.seconds || null;
+      case "starts": return row.starts;
+      case "appearances": return row.appearances;
+      case "yellow": return row.yellowCards;
+      case "red": return row.redCards;
+      case "technical": return row.technicalCount ? row.technicalTotal / row.technicalCount : null;
+      case "tactical": return row.tacticalCount ? row.tacticalTotal / row.tacticalCount : null;
+      case "attendance": return row.attendanceSessions ? row.attended / row.attendanceSessions : null;
+    }
+  }
+  const ranked = [...stats.players].filter(row => normalize(row.player.full_name).includes(normalize(search))).sort((a,b) => {
+    const byName = a.player.full_name.localeCompare(b.player.full_name, "pt-PT");
+    if (sortBy === "name") return order === "asc" ? byName : -byName;
+    const av = value(a, sortBy), bv = value(b, sortBy);
+    if (av === null || bv === null) return av === bv ? byName : av === null ? 1 : -1;
+    return (order === "asc" ? av - bv : bv - av) || byName;
+  });
+
   return (
     <div className="page-stack">
       <section className="evolution-stat-grid">
@@ -376,8 +410,18 @@ function StatisticsSection({ stats, players, matchesPlayed }: { stats: ReturnTyp
       {matchesPlayed === 0 && <EmptyState title="Ainda sem jogos terminados" detail="As estatísticas de jogo aparecem aqui assim que existirem resultados e convocatórias registadas." />}
       <section className="panel form-panel table-panel">
         <div className="panel-heading"><div><p className="eyebrow">Desempenho individual</p><h2>Estatísticas por atleta</h2></div><span className="count-pill">{players.length}</span></div>
+        <div className="statistics-filters">
+          <label>Pesquisar atleta<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome do atleta" /></label>
+          <label>Ordenar por<select value={sortBy} onChange={event => { const metric = event.target.value as Metric; setSortBy(metric); setOrder(metric === "name" ? "asc" : "desc"); }}>
+            {metrics.map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <label>Ordem<select value={order} onChange={event => setOrder(event.target.value as "asc" | "desc")}>
+            <option value="desc">{sortBy === "name" ? "Z–A" : "Maior primeiro"}</option>
+            <option value="asc">{sortBy === "name" ? "A–Z" : "Menor primeiro"}</option>
+          </select></label>
+        </div>
         <div className="table-scroll"><table className="evolution-table"><thead><tr><th>Atleta</th><th>Jogos</th><th>Onze</th><th>Minutos</th><th>Golos</th><th>Assist.</th><th>Cartões</th><th>Média Téc.</th><th>Média Tát.</th></tr></thead><tbody>
-          {stats.players.map((row) => <tr key={row.player.id}><td><strong>{row.player.full_name}</strong>{!row.player.active && <small>Fora do plantel</small>}</td><td>{row.appearances}</td><td>{row.starts}</td><td>{row.seconds ? formatPlayedMinutes(row.seconds).minutes : "—"}</td><td>{row.goals}</td><td>{row.assists}</td><td>{row.yellowCards}A · {row.redCards}V</td><td>{row.technicalCount ? (row.technicalTotal / row.technicalCount).toFixed(1) : "—"}</td><td>{row.tacticalCount ? (row.tacticalTotal / row.tacticalCount).toFixed(1) : "—"}</td></tr>)}
+          {ranked.map((row) => <tr key={row.player.id}><td><strong>{row.player.full_name}</strong>{!row.player.active && <small>Fora do plantel</small>}</td><td>{row.appearances}</td><td>{row.starts}</td><td>{row.seconds ? formatPlayedMinutes(row.seconds).minutes : "—"}</td><td>{row.goals}</td><td>{row.assists}</td><td>{row.yellowCards}A · {row.redCards}V</td><td>{row.technicalCount ? (row.technicalTotal / row.technicalCount).toFixed(1) : "—"}</td><td>{row.tacticalCount ? (row.tacticalTotal / row.tacticalCount).toFixed(1) : "—"}</td></tr>)}
         </tbody></table></div>
       </section>
       <section className="panel form-panel table-panel">
@@ -405,3 +449,4 @@ function formatDate(value: string) {
   const date = new Date(value + (value.length === 10 ? "T12:00:00" : ""));
   return new Intl.DateTimeFormat("pt-PT", { day: "2-digit", month: "short", timeZone: "Europe/Lisbon" }).format(date).replace(".", "");
 }
+

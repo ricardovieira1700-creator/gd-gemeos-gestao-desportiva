@@ -1,68 +1,98 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import ActionDialog from "./ActionDialog";
 
-type Birthday = { key: string; name: string; type: string; read: boolean };
+export type NoticeDestination = "club" | "deadlines" | "roster" | "training" | "matches";
+type Notice = {
+  notice_key: string; category: string; title: string; detail: string; occurred_at: string;
+  destination: NoticeDestination; team_id: string | null; source_id: string | null; read: boolean;
+};
 
-export default function BirthdayNotifications({ client, clubId }: { client: SupabaseClient<any>; clubId: string }) {
-  const [rows, setRows] = useState<Birthday[]>([]);
+export default function ClubNotifications({ client, clubId, userId, onOpen }: {
+  client: SupabaseClient<any>; clubId: string; userId: string;
+  onOpen?: (destination: NoticeDestination, teamId?: string, sourceId?: string) => void;
+}) {
+  const [rows, setRows] = useState<Notice[]>([]);
   const [open, setOpen] = useState(false);
-  const [toast, setToast] = useState(false);
-  const [error, setError] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const announced = useRef(new Set<string>());
-  const unread = rows.filter(row => !row.read);
+  const [category, setCategory] = useState("Todas");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const request = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++request.current;
+    try {
+      const { data, error: failure } = await client.rpc("read_staff_notifications", { p_club: clubId });
+      if (id !== request.current) return;
+      if (failure) throw failure;
+      setRows((data ?? []) as Notice[]); setError("");
+    } catch {
+      if (id === request.current) setError("Não foi possível atualizar as notificações.");
+    } finally { if (id === request.current) setLoading(false); }
+  }, [client, clubId, userId]);
 
   useEffect(() => {
-    let active = true;
-    announced.current.clear();
-    setRows([]); setToast(false); setOpen(false);
-    async function load() {
-      try {
-        const { data, error: failure } = await client.rpc("read_club_birthdays", { p_club: clubId });
-        if (!active) return;
-        if (failure) { setError(true); return; }
-        const next = (data ?? []) as Birthday[];
-        const fresh = next.some(row => !row.read && !announced.current.has(row.key));
-        next.forEach(row => announced.current.add(row.key));
-        setRows(next); setError(false);
-        if (fresh && !dialog.current?.open) setToast(true);
-      } catch { if (active) setError(true); }
-    }
+    setRows([]); setLoading(true); setOpen(false); setCategory("Todas"); setError("");
     void load();
-    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 60000);
-    const resume = () => { if (!document.hidden) void load(); };
-    document.addEventListener("visibilitychange", resume);
-    return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", resume); };
-  }, [client, clubId]);
+    const refresh = () => { if (!document.hidden) void load(); };
+    const timer = window.setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      ++request.current; clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh); window.removeEventListener("focus", refresh);
+    };
+  }, [load]);
 
-  useEffect(() => {
-    if (open && !dialog.current?.open) dialog.current?.showModal();
-  }, [open]);
-  async function markRead() {
-    if (!unread.length) return;
-    const keys = unread.map(row => row.key);
-    const { error: failure } = await client.rpc("ack_club_birthdays", { p_club: clubId, p_keys: keys });
-    if (failure) { setError(true); return; }
-    setRows(current => current.map(row => keys.includes(row.key) ? { ...row, read: true } : row));
-    setError(false);
+  const unread = rows.filter(row => !row.read);
+  const categories = ["Todas", ...Array.from(new Set(rows.map(row => row.category))).sort((a,b) => a.localeCompare(b, "pt-PT"))];
+  const shown = category === "Por ler" ? unread : category === "Todas" ? rows : rows.filter(row => row.category === category);
+  async function acknowledge(keys: string[]) {
+    if (!keys.length) return true;
+    setBusy(true);
+    try {
+      const { error: failure } = await client.rpc("ack_staff_notifications", { p_club: clubId, p_keys: keys });
+      if (failure) throw failure;
+      ++request.current;
+      setRows(old => old.map(row => keys.includes(row.notice_key) ? { ...row, read: true } : row));
+      setError(""); return true;
+    } catch { setError("Não foi possível marcar como lida."); return false; }
+    finally { setBusy(false); }
   }
-  function show() { setToast(false); setOpen(true); void markRead(); }
+  async function select(row: Notice) {
+    if (!row.read && !await acknowledge([row.notice_key])) return;
+    if (onOpen) {
+      setOpen(false);
+      onOpen(row.destination, row.team_id ?? undefined, row.source_id ?? undefined);
+    }
+  }
   return <>
-    <button type="button" className="birthday-bell" onClick={show} aria-label={`Aniversários, ${unread.length} por ler`} title="Aniversários">
+    <button type="button" className="birthday-bell" onClick={() => { setOpen(true); setCategory("Todas"); void load(); }}
+      aria-label={`Notificações, ${unread.length} por ler`} title="Notificações">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/>
       </svg>
-      {!!unread.length && <span className="birthday-count">{unread.length}</span>}
+      {!!unread.length && <span className="birthday-count">{unread.length > 99 ? "99+" : unread.length}</span>}
     </button>
-    {toast && !!unread.length && <div className="birthday-toast" role="status">
-      <button type="button" onClick={show}>{unread.length === 1 ? `Hoje faz anos ${unread[0].name}.` : `Hoje há ${unread.length} aniversários no clube.`} <strong>Ver avisos</strong></button>
-      <button type="button" aria-label="Fechar aviso" onClick={() => setToast(false)}>×</button>
-    </div>}
-    <dialog ref={dialog} className="birthday-dialog" onClose={() => setOpen(false)} aria-labelledby="birthday-title">
-      <div className="birthday-dialog-heading"><h2 id="birthday-title">Aniversários de hoje</h2>
-        <button type="button" className="button button-secondary" onClick={() => dialog.current?.close()}>Fechar</button></div>
-      {error && <p role="alert">Não foi possível atualizar os avisos. Tenta novamente.</p>}
-      {rows.length ? <ul>{rows.map(row => <li key={row.key}><strong>{row.name}</strong><span>{row.type}</span></li>)}</ul> : <p>Sem aniversários registados para hoje.</p>}
-    </dialog>
+    {open && <ActionDialog label="Notificações" onClose={() => setOpen(false)}>
+      <section className="notification-center">
+        <div className="panel-heading"><div><h2>Notificações</h2><p className="muted">{unread.length} por ler</p></div></div>
+        <div className="notification-filters">
+          {["Por ler", ...categories].map(c => <button type="button" key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</button>)}
+        </div>
+        <div className="notification-actions">
+          <button type="button" className="button button-secondary button-small" disabled={busy || !unread.length} onClick={() => void acknowledge(unread.map(r => r.notice_key))}>Marcar todas como lidas</button>
+          <button type="button" className="button button-secondary button-small" onClick={() => void load()}>Atualizar</button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {loading && <p role="status">A carregar…</p>}
+        {!loading && !shown.length && !error && <p className="muted">Sem notificações nesta categoria.</p>}
+        <div className="notification-list">{shown.map(row => <button type="button" key={row.notice_key}
+          className={row.read ? "notice-read" : "notice-unread"} disabled={busy} onClick={() => void select(row)}>
+          <span><small>{row.category} {!row.read && "· Por ler"}</small><strong>{row.title}</strong><span>{row.detail}</span></span>
+          {onOpen && <b aria-hidden="true">→</b>}
+        </button>)}</div>
+      </section>
+    </ActionDialog>}
   </>;
 }
