@@ -2741,7 +2741,7 @@ function MatchDetail({
             <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => setPrintPreview(true)}>Imprimir convocatória</button>
             <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button>
           </div></div>
-        </div>
+        </div>}
         {printPreview && squad.length > 0 && <SquadPrintPreview document={squadDocument()} onClose={() => setPrintPreview(false)} />}
       </section>
       <section className="panel match-squad-panel internal-lineup">
