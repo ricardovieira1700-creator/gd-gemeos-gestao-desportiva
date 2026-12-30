@@ -2704,14 +2704,8 @@ function MatchDetail({
       </section>
 
       <section className="panel match-squad-panel">
-        <div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Convocatória</h2></div><span className="count-pill">{squad.length} convocados</span></div>
-        <p className="privacy-hint">Escolhe os atletas a convocar. A lista partilhada não identifica titulares, suplentes ou capitão.</p>
-        <div className="squad-tools"><div className="squad-print-actions">
-          <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button>
-          <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => setPrintPreview(true)}>Imprimir convocatória</button>
-          <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button>
-        </div></div>
-        {printPreview && <SquadPrintPreview document={squadDocument()} onClose={() => setPrintPreview(false)} />}
+        <div className="panel-heading"><div><p className="eyebrow">Antes do apito</p><h2>Convocar atletas</h2></div><span className="count-pill">{squad.length} convocados</span></div>
+        <p className="privacy-hint">Seleciona os jogadores para este jogo. Podes consultar e partilhar a convocatória depois de escolheres os atletas.</p>
         {registrations.length === 0 ? <EmptyState title="Plantel vazio" detail="Adiciona atletas antes de preparar a convocatória." /> : <div className="squad-builder">
           <div className="squad-builder-tools">
             <label>Pesquisar jogador<input type="search" placeholder="Nome ou número" value={squadSearch} onChange={event => setSquadSearch(event.target.value)} /></label>
@@ -2739,6 +2733,17 @@ function MatchDetail({
             })}
           </div>
         </div>}
+        {!!squad.length && <div className="squad-share-summary">
+          <h3>Convocatória preparada</h3>
+          <p className="muted">{squad.length} atletas selecionados. A lista partilhada inclui apenas nomes e números.</p>
+          <div className="squad-tools"><div className="squad-print-actions">
+            <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => void copySquadToWhatsApp()}>Copiar para WhatsApp</button>
+            <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => setPrintPreview(true)}>Imprimir convocatória</button>
+            <button className="button button-secondary button-small" type="button" disabled={!squad.length} onClick={() => downloadSquadPdf(squadDocument())}>Descarregar PDF</button>
+          </div></div>
+        </div>
+        {printPreview && squad.length > 0 && <SquadPrintPreview document={squadDocument()} onClose={() => setPrintPreview(false)} />}
+        </div>
       </section>
       <section className="panel match-squad-panel internal-lineup">
         <div className="panel-heading"><div><p className="eyebrow">Só equipa técnica</p><h2>Onze inicial</h2></div>
