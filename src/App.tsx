@@ -2743,7 +2743,6 @@ function MatchDetail({
           </div></div>
         </div>
         {printPreview && squad.length > 0 && <SquadPrintPreview document={squadDocument()} onClose={() => setPrintPreview(false)} />}
-        </div>
       </section>
       <section className="panel match-squad-panel internal-lineup">
         <div className="panel-heading"><div><p className="eyebrow">Só equipa técnica</p><h2>Onze inicial</h2></div>
